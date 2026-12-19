@@ -1,58 +1,90 @@
 <!doctype html>
 <html lang="it">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Deborah Studio | Video editor</title>
 <link rel="icon" href="../assets/brand/stella-v3/DA.svg">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#191418;color:#f5eef1;font:15px system-ui,sans-serif}header{display:flex;align-items:center;gap:12px;padding:18px 22px;background:#301c26;border-bottom:1px solid #553746}header img{width:42px;height:42px}h1{font-size:21px;margin:0}small,.muted{color:#c4afb9}main{max-width:1300px;margin:auto;padding:16px}fieldset{border:0;padding:0;margin:0;min-width:0} .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,350px);gap:16px}.panel{background:#251d23;border:1px solid #503743;border-radius:14px;padding:14px}.stage{position:relative;line-height:0;margin:auto;max-width:100%;width:fit-content;background:#100e10;min-height:80px}canvas{display:block;max-width:100%;max-height:62vh;width:auto;height:auto;touch-action:none}#guides{position:absolute;inset:0;pointer-events:none;overflow:hidden}.guide{position:absolute;border:1px dashed #fff;border-radius:50%;box-shadow:0 0 0 1px #0008;transform:translate(-50%,-50%)}.guide.active{border:2px solid #ff97b8}.guide span{position:absolute;top:0;left:50%;transform:translate(-50%,-100%);background:#411f31;color:white;font-size:12px;line-height:18px;padding:0 5px;border-radius:4px}button,select,input{font:inherit}button,select,.file{border:1px solid #755063;background:#39252f;color:#fff;border-radius:8px;padding:10px;cursor:pointer}button.primary,.file{background:#8c3256;border-color:#bc6383}button:disabled,fieldset:disabled{opacity:.55}button:disabled{cursor:default}input[type=range]{width:100%;accent-color:#e48aab}label{display:block;margin:11px 0 3px}input[type=checkbox]{accent-color:#e48aab}h2{font-size:16px;margin:5px 0 12px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.row>*{min-width:0}#spots button{padding:7px 10px}#spots .active{background:#8c3256}#clock{font-variant-numeric:tabular-nums}#status{min-height:24px;overflow-wrap:anywhere}#progress{width:100%;accent-color:#e48aab}#download{color:#ffc1d6}video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}hr{border:0;border-top:1px solid #503743;margin:16px 0}#fileName{overflow-wrap:anywhere}#cancel[hidden]{display:none}@media(max-width:760px){.layout{grid-template-columns:1fr}main{padding:9px}canvas{max-height:53vh}header{padding:12px}button{padding:9px}}
+:root{color-scheme:dark;--bg:#101113;--panel:#1a1b1f;--inset:#141519;--line:#303137;--muted:#a0a2ac;--accent:#70e1d3;--accent-dark:#133d39;--text:#f4f4f5;--rose:#e2a8bc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,sans-serif}button,input,select{font:inherit}button,select,.file{border:1px solid var(--line);background:#26282d;color:var(--text);border-radius:8px;padding:10px 12px;cursor:pointer;min-height:40px}button:hover,.file:hover{background:#36383f}button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:2px solid var(--accent);outline-offset:2px}button.primary,.file{background:var(--accent);color:#082522;border-color:transparent;font-weight:700}button.primary:hover,.file:hover{background:#a2f5e9}button:disabled,fieldset:disabled{opacity:.55}button:disabled{cursor:default}fieldset{border:0;padding:0;margin:0;min-width:0}header{display:flex;align-items:center;gap:12px;padding:12px 18px;background:#1a1b1f;border-bottom:1px solid var(--line)}header img{width:32px;height:32px}h1{font-size:17px;margin:0;font-weight:650}small,.muted{color:var(--muted);font-size:12px;line-height:1.55}.version{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap}main{max-width:1600px;margin:auto;padding:12px}.topbar{display:flex;align-items:center;gap:10px;padding:0 0 12px}.file{display:inline-flex;align-items:center;gap:8px;margin:0;white-space:nowrap}.file input{position:absolute;width:1px;height:1px;opacity:0}.filename{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,350px);grid-template-areas:"preview inspector" "timeline inspector";gap:10px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-width:0}.preview-panel{grid-area:preview;overflow:hidden}.panel-heading{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line);font-size:12px;font-weight:650}.tag{color:var(--muted);font-size:11px;font-weight:400}.viewer{display:grid;place-items:center;position:relative;background:#0a0b0d;min-height:280px;padding:10px}.stage{position:relative;line-height:0;width:fit-content;max-width:100%;margin:auto}.stage canvas{display:block;max-width:100%;max-height:min(53vh,560px);width:auto;height:auto;touch-action:none}.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;pointer-events:none;color:var(--muted);gap:8px}.empty b{font-size:16px;color:var(--text)}.empty-symbol{font-size:34px;color:var(--accent)}.empty[hidden]{display:none}#guides{position:absolute;inset:0;pointer-events:none;overflow:hidden}.guide{position:absolute;border:1px dashed #fff;border-radius:50%;box-shadow:0 0 0 1px #0008;transform:translate(-50%,-50%)}.guide.active{border:2px solid var(--accent)}.guide span{position:absolute;top:0;left:50%;transform:translate(-50%,-100%);background:var(--accent-dark);color:#fff;font-size:11px;line-height:18px;padding:0 5px;border-radius:4px}.transport{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;flex-wrap:wrap}.transport button{min-height:36px;padding:7px 12px}.transport #play{min-width:100px;background:#e6e8eb;color:#17181b;font-weight:650}.transport #clock{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;white-space:nowrap}.preview-options{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;padding:0 10px 10px}.preview-options label{margin:0;font-size:11px}.timeline-panel{grid-area:timeline;padding:12px 14px}.timeline-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:12px;font-weight:650}.ruler{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;margin:0 0 5px 55px}.track-area{position:relative;margin-left:55px;isolation:isolate}.track-row{position:relative;margin-bottom:5px;height:35px}.track-name{position:absolute;right:calc(100% + 8px);top:9px;color:var(--muted);font-size:10px;white-space:nowrap}.clip{height:100%;border:1px solid #536d86;border-radius:5px;background:repeating-linear-gradient(90deg,#26394c 0,#26394c 49px,#30475b 50px,#26394c 51px);display:flex;align-items:center;gap:6px;padding:0 8px;overflow:hidden;font-size:11px;color:#d9ebff;white-space:nowrap}.clip span{overflow:hidden;text-overflow:ellipsis}.effect-clip{height:100%;border:1px solid #446d68;border-radius:5px;background:#1b4541;display:flex;align-items:center;padding:0 8px;color:#c1fff4;font-size:11px;overflow:hidden;white-space:nowrap}.effect-clip.inactive{background:#212228;border-color:var(--line);color:var(--muted)}.track-row.effects{height:26px}.track-row.effects .track-name{top:5px}.playhead{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;z-index:3;pointer-events:none;left:0;box-shadow:0 0 5px #000}.playhead:before{content:"";position:absolute;left:-4px;top:-3px;width:10px;height:7px;background:#fff;clip-path:polygon(0 0,100% 0,100% 60%,50% 100%,0 60%)}.scrub{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:ew-resize;z-index:2;touch-action:pan-y}.marker-lane{height:23px;margin-top:3px;position:relative}.marker-lane .track-name{top:3px}.marker{position:absolute;top:5px;transform:translateX(-50%) rotate(45deg);width:10px;height:10px;min-height:0;padding:0;border:1px solid #fff;background:#d7acfd;border-radius:1px;z-index:4}.marker:focus-visible{outline:2px solid var(--accent)}.inspector{grid-area:inspector;overflow:hidden;align-self:stretch}.tool-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line);background:var(--inset);padding:4px;gap:3px}.tool-tabs button{border:0;background:transparent;color:var(--muted);display:grid;justify-items:center;gap:3px;padding:9px 2px 7px;border-radius:7px;min-height:54px;font-size:10px;white-space:nowrap}.tool-tabs button .tool-icon{font-size:20px;line-height:1.1}.tool-tabs button[aria-selected=true]{background:#263b39;color:var(--accent)}.inspector-body{padding:14px;max-height:calc(100vh - 180px);overflow:auto}.inspector-body h2{font-size:15px;margin:0 0 6px}.inspector-body h3{font-size:12px;margin:16px 0 6px;color:#d8d8dd}.inspector-body p{margin:7px 0}.tool-section[hidden],#blurControls[hidden],#maskControls[hidden]{display:none!important}.mode-group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0}.mode-group button{padding:8px 4px;min-height:43px;font-size:12px;white-space:normal}.mode-group button[aria-pressed=true],.preset[aria-pressed=true],#spots .active{color:var(--accent);background:var(--accent-dark);border-color:#447a73}.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0}.row>*{min-width:0}.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.preset{font-size:11px;padding:7px 3px;min-height:34px}.intensity-label{display:flex;justify-content:space-between}label{display:block;margin:11px 0 5px;font-size:12px}output{color:var(--accent);font-variant-numeric:tabular-nums;float:right}input[type=range]{width:100%;accent-color:var(--accent);margin:4px 0 8px;min-height:22px}input[type=checkbox]{accent-color:var(--accent)}select{width:100%;padding:8px}#sliders{display:grid;grid-template-columns:1fr;gap:0}#spots button,#keys button{font-size:11px;min-height:30px;padding:5px 8px}#keys{max-height:100px;overflow:auto}#protectionInfo:empty{display:none}hr{border:0;border-top:1px solid var(--line);margin:14px 0}.statusbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 4px}#status{margin:0;flex:1;min-width:150px;overflow-wrap:anywhere;color:var(--muted);font-size:12px}#progress{width:100%;accent-color:var(--accent)}#download{color:var(--accent);font-weight:650}video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}[hidden]{display:none!important}
+@media(min-width:1000px){.workspace{grid-template-rows:minmax(0,auto) auto}}
+@media(max-width:760px){header{padding:8px 12px}main{padding:7px}.workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "timeline" "inspector";gap:7px}.topbar{gap:7px;padding-bottom:7px}.topbar button,.file{font-size:12px;min-height:35px;padding:8px 10px}.viewer{min-height:170px;padding:5px}.stage canvas{max-height:36svh}.panel-heading{padding:7px 10px}.transport{padding:5px;gap:5px}.transport button{min-height:31px;padding:5px 9px}.preview-options{padding-bottom:6px}.timeline-panel{padding:8px 10px}.timeline-head{margin-bottom:5px}.track-row{height:29px}.track-row.effects{height:22px}.marker-lane{height:19px}.tool-tabs button{min-height:50px;padding:6px 2px}.inspector-body{max-height:none;padding:12px}.version{font-size:10px}}
 </style>
 </head>
 <body>
-<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><div><h1>Deborah Studio</h1><small>Video editor · v0.4 · Smart Tracking protetto</small></div></header>
+<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><h1>Deborah Studio</h1><span class="version">EDITOR · 0.5</span></header>
 <main>
-<p class="muted">I video vengono elaborati sul tuo dispositivo, senza upload. Consigliato Chrome o Edge su PC.</p>
 <fieldset id="editor">
-<div class="row"><label class="file" for="file">Importa video</label><input id="file" type="file" accept="video/*" hidden><span id="fileName" class="muted">Nessun video</span></div>
-<div class="layout">
-<section class="panel">
+<div class="topbar"><label class="file" for="file">＋ Importa<input id="file" type="file" accept="video/*"></label><span id="fileName" class="filename">Nessun video</span><button id="exportShortcut" class="primary" type="button">Esporta ↗</button></div>
+<div class="workspace">
+<section class="panel preview-panel">
+<div class="panel-heading"><span>Anteprima</span><span class="tag" id="sourceInfo">Nessuna clip</span></div>
+<div class="viewer">
 <video id="source" playsinline preload="auto"></video>
 <div class="stage"><canvas id="preview" width="360" height="640" aria-label="Anteprima video; trascina per spostare la maschera selezionata"></canvas><div id="guides"></div></div>
-<div class="row"><button id="play" disabled>Riproduci</button><button id="back" disabled>−1 s</button><button id="forward" disabled>+1 s</button><span id="clock">0:00 / 0:00</span></div>
-<input id="seek" type="range" min="0" max="0" step=".01" value="0" aria-label="Timeline" disabled>
-<div class="row"><label><input id="original" type="checkbox"> Originale</label><label><input id="showGuides" type="checkbox" checked> Mostra maschere</label></div>
+<div id="empty" class="empty"><span class="empty-symbol">▷</span><b>Importa un video</b><span>Il materiale resta sul dispositivo.</span></div>
+</div>
+<div class="transport"><button id="back" disabled aria-label="Indietro un secondo">−1 s</button><button id="play" disabled>Riproduci</button><button id="forward" disabled aria-label="Avanti un secondo">+1 s</button><span id="clock">0:00 / 0:00</span></div>
+<div class="preview-options"><label><input id="original" type="checkbox"> Originale</label><label><input id="showGuides" type="checkbox" checked> Maschere</label></div>
 </section>
-<aside class="panel">
-<h2>01 · Sfocatura sfondo</h2>
-<label for="blur">Intensità <output id="blurVal">18</output></label><input id="blur" type="range" min="0" max="60" value="18">
-<hr><h2>02 · Zone nitide</h2>
-<div class="row"><button id="add" class="primary" disabled>+ Aggiungi spot</button><button id="remove" disabled>Elimina</button></div>
-<div id="spots" class="row"></div>
-<p class="muted">Seleziona uno spot, poi trascinalo sull'anteprima. Le modifiche interessano il keyframe corrente; ne viene creato uno se necessario.</p>
-<div id="sliders"></div>
-<hr><h2>03 · Movimento</h2>
-<div class="row"><button id="key" disabled>+ Keyframe</button><button id="deleteKey" disabled>Elimina keyframe</button></div>
-<div class="row" id="keys"></div>
-<p class="muted">Sposta la timeline e cambia posizione/dimensione: lo spot si muoverà tra i punti in modo lineare.</p>
-<hr><h2>04 · Smart Tracking (beta)</h2>
-<p class="muted">Ferma il video dove il volto è visibile, posiziona uno spot sul volto e avvia l'analisi. Il modello individua i volti, non identifica le persone. L'analisi sostituisce i keyframe dello spot selezionato.</p>
-<div class="row"><button id="track" class="primary" disabled>Segui volto selezionato</button></div>
+<section class="panel timeline-panel">
+<div class="timeline-head"><span>Timeline</span><span id="timelineDuration" class="tag">0:00</span></div>
+<div class="ruler" id="ruler"><span>0:00</span><span>0:00</span><span>0:00</span><span>0:00</span><span>0:00</span></div>
+<div class="track-area">
+<div class="track-row"><span class="track-name">Video</span><div class="clip"><span>▶</span><span id="clipName">Nessuna clip</span></div></div>
+<div class="track-row effects"><span class="track-name">Effetti</span><div id="effectClip" class="effect-clip inactive">Nessun effetto</div></div>
+<div class="marker-lane" id="markerLane"><span class="track-name">◆ Key</span><div id="markers"></div></div>
+<div class="playhead" id="playhead"></div>
+<input class="scrub" id="seek" type="range" min="0" max="0" step=".01" value="0" aria-label="Posizione nella timeline" disabled>
+</div>
+</section>
+<aside class="panel inspector">
+<div class="tool-tabs" role="tablist" aria-label="Strumenti">
+<button type="button" role="tab" id="tab-blur" aria-controls="pane-blur" aria-selected="true" data-tab="blur"><span class="tool-icon">◉</span>Sfocatura</button>
+<button type="button" role="tab" id="tab-smart" aria-controls="pane-smart" aria-selected="false" data-tab="smart"><span class="tool-icon">◎</span>Smart Blur</button>
+<button type="button" role="tab" id="tab-camera" aria-controls="pane-camera" aria-selected="false" data-tab="camera"><span class="tool-icon">▣</span>Camera</button>
+<button type="button" role="tab" id="tab-export" aria-controls="pane-export" aria-selected="false" data-tab="export"><span class="tool-icon">↗</span>Export</button>
+</div>
+<div class="inspector-body">
+<section id="pane-blur" class="tool-section" role="tabpanel" aria-labelledby="tab-blur">
+<h2>Sfocatura</h2><p class="muted">Scegli un effetto semplice o proteggi le zone che vuoi mantenere nitide.</p>
+<div class="mode-group" role="group" aria-label="Modalità sfocatura"><button type="button" data-mode="off" aria-pressed="true">Nessuna</button><button type="button" data-mode="full" aria-pressed="false">Normale</button><button type="button" data-mode="selective" aria-pressed="false">Selettiva</button></div>
+</section>
+<section id="pane-smart" class="tool-section" role="tabpanel" aria-labelledby="tab-smart" hidden>
+<h2>Smart Blur</h2><p class="muted">Posiziona lo spot sul volto, poi avvia il tracking. Il volto rimane nitido nelle aree selezionate.</p>
+<div class="row"><button id="enableSmart" type="button">Attiva blur selettivo</button><button id="track" class="primary" disabled>Segui volto</button></div>
 <small id="trackInfo">Nessuna analisi. Internet necessario solo per caricare il modello AI.</small>
-<label><input id="protectFace" type="checkbox" checked> Proteggi il volto se il tracking è incerto</label><small>La sfocatura viene attenuata o disattivata nelle parti in cui il volto non è stato rilevato con sicurezza.</small><p id="protectionInfo" class="muted" aria-live="polite"></p>
-<label><input id="camera" type="checkbox"> Smart Camera · segui uno spot</label>
+<label><input id="protectFace" type="checkbox" checked> Protezione volto se il tracking è incerto</label><p id="protectionInfo" class="muted" aria-live="polite"></p>
+</section>
+<div id="blurControls">
+<h3>Intensità</h3><div class="presets"><button class="preset" data-strength="8" aria-pressed="false">Leggera</button><button class="preset" data-strength="18" aria-pressed="true">Media</button><button class="preset" data-strength="35" aria-pressed="false">Forte</button><button class="preset" data-strength="60" aria-pressed="false">Massima</button></div>
+<label for="blur" class="intensity-label">Sfocatura <output id="blurVal">18</output></label><input id="blur" type="range" min="0" max="60" value="18">
+</div>
+<div id="maskControls" hidden>
+<hr><h3>Zone nitide</h3><div class="row"><button id="add" class="primary" disabled>＋ Spot</button><button id="remove" disabled>Elimina</button></div><div id="spots" class="row"></div>
+<p class="muted">Trascina lo spot sull'anteprima e regola dimensioni e morbidezza.</p><div id="sliders"></div>
+<h3>Movimento manuale</h3><div class="row"><button id="key" disabled>◆ Keyframe</button><button id="deleteKey" disabled>Elimina punto</button></div><div class="row" id="keys"></div>
+</div>
+<section id="pane-camera" class="tool-section" role="tabpanel" aria-labelledby="tab-camera" hidden>
+<h2>Smart Camera</h2><p class="muted">Segui un soggetto e simula una videocamera che lo mantiene al centro. Funziona anche senza sfocatura.</p>
+<label><input id="camera" type="checkbox"> Attiva inquadratura automatica</label>
 <label for="cameraTarget">Soggetto da seguire</label><select id="cameraTarget"></select>
+<div class="row"><button id="cameraSetup">Seleziona / segui volto</button></div>
 <label for="zoom">Zoom <output id="zoomVal">125%</output></label><input id="zoom" type="range" min="100" max="200" value="125">
 <label for="offset">Inquadratura sotto il volto <output id="offsetVal">0%</output></label><input id="offset" type="range" min="0" max="30" value="0">
-<small>Ai bordi la camera si ferma per non creare zone nere. Per un video senza blur imposta intensità a zero.</small>
-<hr><h2>05 · Esporta</h2>
-<label for="quality">Risoluzione massima (lato lungo)</label><select id="quality"><option value="960">960 px · sicura</option><option value="1280" selected>1280 px · consigliata</option><option value="1920">1920 px · Full HD (PC)</option></select>
+<small>Ai bordi la camera si ferma per non creare zone nere. Un ingrandimento del 125–130% è un buon punto di partenza.</small>
+</section>
+<section id="pane-export" class="tool-section" role="tabpanel" aria-labelledby="tab-export" hidden>
+<h2>Esportazione</h2><p class="muted">Imposta la qualità del video finale.</p>
+<label for="quality">Risoluzione massima (lato lungo)</label><select id="quality"><option value="960">960 px · leggera</option><option value="1280" selected>1280 px · consigliata</option><option value="1920">1920 px · Full HD (PC)</option></select>
 <label for="fps">Fotogrammi al secondo</label><select id="fps"><option value="20">20 fps · leggero</option><option value="24" selected>24 fps · consigliato</option><option value="30">30 fps</option></select><label for="format">Formato</label><select id="format"></select>
 <div class="row"><button id="export" class="primary" disabled>Esporta video</button></div>
-<small>Esportazione in tempo reale con audio. Per video pesanti usa 960 px / 20 fps. Maschere salvate automaticamente sul dispositivo: reimporta lo stesso file se la scheda si chiude.</small>
+<small>Esportazione in tempo reale con audio. Per video pesanti usa 960 px / 20 fps. Il progetto viene salvato automaticamente sul dispositivo.</small>
+</section>
+</div>
 </aside>
 </div></fieldset>
-<div class="row"><button id="cancel" hidden>Annulla esportazione</button><a id="download" hidden>Scarica il video</a></div>
-<progress id="progress" value="0" max="1" hidden></progress><p id="status" role="status" aria-live="polite">Importa un video per iniziare.</p>
+<div class="statusbar"><p id="status" role="status" aria-live="polite">Importa un video per iniziare.</p><button id="cancel" hidden>Annulla esportazione</button><a id="download" hidden>Scarica il video</a><progress id="progress" value="0" max="1" hidden></progress></div>
 </main>
 <script>
 'use strict';
@@ -64,11 +96,11 @@ const padded=document.createElement('canvas'), pc=padded.getContext('2d');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const fields=[['x','Posizione X',0,1,.005],['y','Posizione Y',0,1,.005],['rx','Larghezza',.025,.85,.005],['ry','Altezza',.025,.85,.005],['f','Morbidezza',0,.95,.01]];
 let spots=[], selected=null, uid=0, url=null, downloadUrl=null, diskDownload=null, loaded=false, exporting=false, recorder=null, canceled=false, audio=null, audioSource=null, monitor=null, drag=null, dirty=true, lastFrame=0, lastMediaTime=-1, fileIdentity=null, exportFps=24;
-let analyzing=false, analysisCanceled=false, cameraId=null;
+let analyzing=false, analysisCanceled=false, cameraId=null, blurMode='off', currentTab='blur';
 const previewLimit=matchMedia('(pointer:coarse)').matches?720:960;
 const draftKey='deborah-studio-draft-v2';
-function saveDraft(){if(!loaded||!fileIdentity||exporting||analyzing)return;try{localStorage.setItem(draftKey,JSON.stringify({file:fileIdentity,spots,selected,uid,blur:$('blur').value,quality:$('quality').value,fps:$('fps').value,format:$('format').value,camera:$('camera').checked,cameraId,zoom:$('zoom').value,offset:$('offset').value,protectFace:$('protectFace').checked}))}catch{}}
-function restoreDraft(){try{const d=JSON.parse(localStorage.getItem(draftKey));if(!d||d.file!==fileIdentity||!Array.isArray(d.spots))return false;spots=d.spots;selected=d.selected;uid=d.uid;$('blur').value=d.blur;$('blurVal').value=d.blur;for(const id of ['quality','fps','format'])if([...$(id).options].some(o=>o.value===d[id]))$(id).value=d[id];cameraId=d.cameraId??null;$('camera').checked=!!d.camera;$('zoom').value=d.zoom??125;$('offset').value=d.offset??0;$('protectFace').checked=d.protectFace!==false;cameraLabels();syncPanel();return true}catch{return false}}
+function saveDraft(){if(!loaded||!fileIdentity||exporting||analyzing)return;try{localStorage.setItem(draftKey,JSON.stringify({file:fileIdentity,spots,selected,uid,blur:$('blur').value,quality:$('quality').value,fps:$('fps').value,format:$('format').value,camera:$('camera').checked,cameraId,zoom:$('zoom').value,offset:$('offset').value,protectFace:$('protectFace').checked,blurMode}))}catch{}}
+function restoreDraft(){try{const d=JSON.parse(localStorage.getItem(draftKey));if(!d||d.file!==fileIdentity||!Array.isArray(d.spots))return false;spots=d.spots;selected=d.selected;uid=d.uid;$('blur').value=d.blur;$('blurVal').value=d.blur;for(const id of ['quality','fps','format'])if([...$(id).options].some(o=>o.value===d[id]))$(id).value=d[id];cameraId=d.cameraId??null;$('camera').checked=!!d.camera;$('zoom').value=d.zoom??125;$('offset').value=d.offset??0;$('protectFace').checked=d.protectFace!==false;blurMode=['off','full','selective'].includes(d.blurMode)?d.blurMode:'selective';cameraLabels();syncPanel();refreshTools();return true}catch{return false}}
 const supportsFilter='filter' in ctx;
 function status(s){$('status').textContent=s}
 function active(){return spots.find(s=>s.id===selected)}
@@ -124,7 +156,7 @@ function render(){
  if(!loaded||v.readyState<2)return;
  const w=c.width,h=c.height,t=v.currentTime;
  ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
- const reliability=blurReliability(t),strength=Number($('blur').value)*reliability;
+ const reliability=blurMode==='selective'?blurReliability(t):1,strength=blurMode==='off'?0:Number($('blur').value)*reliability;
  if(!exporting){const message=reliability===0?'Protezione attiva · sfocatura sospesa in questo punto.':'';if($('protectionInfo').textContent!==message)$('protectionInfo').textContent=message}
  const original=!exporting&&$('original').checked;
  if(original||!strength){ctx.drawImage(v,0,0,w,h)}
@@ -152,7 +184,7 @@ function render(){
      if(padded.width!==tw||padded.height!==th){padded.width=tw;padded.height=th}
      pc.drawImage(low,0,0,tw,th);ctx.drawImage(padded,0,0,w,h);
    }
-   if(spots.length){
+   if(blurMode==='selective'&&spots.length){
      mc.clearRect(0,0,w,h);
      for(const s of spots){
        const p=poseAt(s,t);
@@ -174,7 +206,7 @@ function render(){
 }
 function guides(){
  const host=$('guides');host.replaceChildren();const frame=framing(v.currentTime);
- if(exporting||!$('showGuides').checked||$('original').checked)return;
+ if(exporting||!$('showGuides').checked||$('original').checked||(blurMode!=='selective'&&currentTab!=='smart'&&currentTab!=='camera'))return;
  for(const s of spots){
    const p=poseAt(s,v.currentTime), el=document.createElement('div');el.className='guide'+(s.id===selected?' active':'');
    Object.assign(el.style,{left:(p.x-frame.x)*frame.z*100+'%',top:(p.y-frame.y)*frame.z*100+'%',width:p.rx*frame.z*200+'%',height:p.ry*frame.z*200+'%'});
@@ -190,7 +222,7 @@ function syncPanel(){
  $('deleteKey').disabled=!s||s.keys.length<2||!s.keys.some(k=>Math.abs(k.t-v.currentTime)<.04);
  $('spots').replaceChildren(...spots.map(q=>button('Spot '+q.id,()=>{selected=q.id;syncPanel();dirty=true},q.id===selected?'active':'')));
  $('keys').replaceChildren(...(s?s.keys.filter((k,i)=>s.keys.length<=80||i%Math.ceil(s.keys.length/80)===0||i===s.keys.length-1).map(k=>button(k.t.toFixed(2)+' s',()=>{v.pause();v.currentTime=k.t})):[]));
- syncSliders();saveDraft();
+ syncSliders();updateMarkers();refreshTools();saveDraft();
 }
 function syncSliders(){
  const s=active(),p=s&&poseAt(s,v.currentTime);
@@ -203,30 +235,30 @@ for(const [k,label,min,max,step] of fields){
  i.oninput=()=>{const s=active();if(!s||exporting)return;v.pause();setPose(s,{[k]:Number(i.value)});syncPanel()};
  $('sliders').append(l,i);
 }
-function addSpot(){if(!loaded||exporting)return;const id=++uid;spots.push({id,keys:[{t:0,x:.5,y:.5,rx:.19,ry:.32,f:.4}]});selected=id;syncPanel();dirty=true}
+function addSpot(){if(!loaded||exporting||analyzing)return;const id=++uid;spots.push({id,keys:[{t:0,x:.5,y:.5,rx:.19,ry:.32,f:.4}]});selected=id;syncPanel();dirty=true}
 $('add').onclick=addSpot;
 $('remove').onclick=()=>{spots=spots.filter(s=>s.id!==selected);selected=spots.at(-1)?.id??null;syncPanel();dirty=true};
 $('key').onclick=()=>{const s=active();if(s){v.pause();setPose(s,{});syncPanel()}};
 $('deleteKey').onclick=()=>{const s=active();if(s&&s.keys.length>1){s.keys=s.keys.filter(k=>Math.abs(k.t-v.currentTime)>=.04);syncPanel();dirty=true}};
 function point(e){const r=c.getBoundingClientRect(),f=framing(v.currentTime);return {x:clamp(f.x+(e.clientX-r.left)/r.width/f.z,0,1),y:clamp(f.y+(e.clientY-r.top)/r.height/f.z,0,1)}}
 c.addEventListener('pointerdown',e=>{
- if(!loaded||exporting||analyzing||$('original').checked)return;v.pause();const p=point(e);
+ if(!loaded||exporting||analyzing||$('original').checked||(blurMode!=='selective'&&currentTab!=='smart'&&currentTab!=='camera'))return;v.pause();const p=point(e);
  const s=[...spots].reverse().find(s=>{const q=poseAt(s,v.currentTime);return ((p.x-q.x)/q.rx)**2+((p.y-q.y)/q.ry)**2<=1})||active();
  if(!s)return;selected=s.id;const q=poseAt(s,v.currentTime);drag={id:e.pointerId,dx:p.x-q.x,dy:p.y-q.y};c.setPointerCapture(e.pointerId);syncPanel();dirty=true;
 });
 c.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId||exporting)return;const p=point(e),s=active();if(!s)return;setPose(s,{x:clamp(p.x-drag.dx,0,1),y:clamp(p.y-drag.dy,0,1)});syncSliders()});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,()=>{if(drag){drag=null;syncPanel()}});
 function fmt(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
-function timeUI(){if(!loaded)return;$('seek').value=v.currentTime;$('clock').textContent=fmt(v.currentTime)+' / '+fmt(v.duration);if(!exporting)syncSliders();if(exporting)$('progress').value=clamp(v.currentTime/v.duration,0,1)}
+function timeUI(){if(!loaded)return;$('seek').value=v.currentTime;$('clock').textContent=fmt(v.currentTime)+' / '+fmt(v.duration);$('playhead').style.left=clamp(v.currentTime/v.duration*100,0,100)+'%';if(!exporting&&!analyzing)syncSliders();if(exporting)$('progress').value=clamp(v.currentTime/v.duration,0,1)}
 function loop(now){try{if(loaded&&!analyzing&&v.readyState>=2&&(dirty||(!v.paused&&v.currentTime!==lastMediaTime&&now-lastFrame>=1000/(exporting?exportFps:24)-3))){render();if(!exporting)guides();timeUI();dirty=false;lastFrame=now;lastMediaTime=v.currentTime}}catch(e){if(exporting)finish(true);else v.pause();dirty=false;status('Errore di rendering: '+e.message)}requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
-function ready(on){for(const id of ['play','back','forward','seek','add'])$(id).disabled=!on;$('export').disabled=!on||!formats.length||!c.captureStream}
+function ready(on){for(const id of ['play','back','forward','seek','add','cameraSetup'])$(id).disabled=!on;$('export').disabled=!on||!formats.length||!c.captureStream}
 function clearDownload(){if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;if(diskDownload){diskDownload.root.removeEntry(diskDownload.name).catch(()=>{});diskDownload=null}$('download').hidden=true;$('download').removeAttribute('href')}
 $('file').onchange=()=>{
- const f=$('file').files[0];if(!f||exporting)return;saveDraft();fileIdentity=JSON.stringify([f.name,f.size,f.lastModified]);v.pause();loaded=false;ready(false);spots=[];selected=null;uid=0;cameraId=null;$('camera').checked=false;$('trackInfo').textContent='Nessuna analisi.';syncPanel();$('guides').replaceChildren();ctx.fillRect(0,0,c.width,c.height);clearDownload();
- if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('fileName').textContent=f.name;v.src=url;v.load();status('Apertura video…');
+ const f=$('file').files[0];if(!f||exporting)return;saveDraft();fileIdentity=JSON.stringify([f.name,f.size,f.lastModified]);v.pause();loaded=false;ready(false);spots=[];selected=null;uid=0;cameraId=null;blurMode='off';$('blur').value=18;$('blurVal').value=18;$('camera').checked=false;$('trackInfo').textContent='Nessuna analisi.';syncPanel();$('guides').replaceChildren();ctx.fillRect(0,0,c.width,c.height);clearDownload();
+ if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('fileName').textContent=f.name;$('clipName').textContent=f.name;$('empty').hidden=false;$('sourceInfo').textContent='Caricamento…';v.src=url;v.load();status('Apertura video…');
 };
-v.onloadedmetadata=()=>{if(!Number.isFinite(v.duration)||v.duration<=0||!v.videoWidth){status('Video non valido o durata non disponibile.');return}resize(previewLimit);loaded=true;$('seek').max=v.duration;ready(true);const restored=restoreDraft();if(!restored)addSpot();status((restored?'Progetto ripristinato. ':'Video pronto. ')+(supportsFilter?'':'Sfocatura approssimata: filtro Canvas non supportato. ')+(!formats.length?'Esportazione non supportata da questo browser.':''));dirty=true};
+v.onloadedmetadata=()=>{if(!Number.isFinite(v.duration)||v.duration<=0||!v.videoWidth){status('Video non valido o durata non disponibile.');return}resize(previewLimit);loaded=true;$('empty').hidden=true;$('sourceInfo').textContent=v.videoWidth+' × '+v.videoHeight;$('seek').max=v.duration;$('timelineDuration').textContent=fmt(v.duration);$('ruler').replaceChildren(...Array.from({length:5},(_,i)=>{const el=document.createElement('span');el.textContent=fmt(v.duration*i/4);return el}));ready(true);const restored=restoreDraft();if(!restored)addSpot();refreshTools();status((restored?'Progetto ripristinato. ':'Video pronto. ')+(supportsFilter?'':'Sfocatura approssimata: filtro Canvas non supportato. ')+(!formats.length?'Esportazione non supportata da questo browser.':''));dirty=true};
 v.onloadeddata=()=>{dirty=true};
 v.onerror=()=>{loaded=false;ready(false);status('Impossibile leggere il video: verifica formato e codec.');if(exporting)finish(true)};
 v.onseeked=()=>{dirty=true;timeUI();if(!exporting&&!analyzing)syncPanel()};
@@ -236,7 +268,7 @@ $('play').onclick=()=>v.paused?v.play().catch(e=>status(e.message)):v.pause();
 $('seek').oninput=()=>{v.pause();v.currentTime=Number($('seek').value)};
 $('back').onclick=()=>{v.pause();v.currentTime=Math.max(0,v.currentTime-1)};
 $('forward').onclick=()=>{v.pause();v.currentTime=Math.min(v.duration,v.currentTime+1)};
-$('blur').oninput=()=>{$('blurVal').value=$('blur').value;dirty=true;saveDraft()};
+$('blur').oninput=()=>{if(blurMode==='off'&&Number($('blur').value)>0)blurMode=currentTab==='smart'?'selective':'full';$('blurVal').value=$('blur').value;dirty=true;refreshTools();saveDraft()};
 for(const id of ['quality','fps','format'])$(id).onchange=saveDraft;
 window.addEventListener('pagehide',saveDraft);
 for(const id of ['original','showGuides'])$(id).onchange=()=>{dirty=true};
@@ -249,9 +281,42 @@ const formats=typeof MediaRecorder==='undefined'?[]:[
 ].filter(([type])=>MediaRecorder.isTypeSupported(type));
 for(const [type,label] of formats){const o=document.createElement('option');o.value=type;o.textContent=label;$('format').append(o)}
 $('cameraTarget').onchange=()=>{cameraId=Number($('cameraTarget').value);dirty=true;saveDraft()};
-$('camera').onchange=()=>{dirty=true;saveDraft()};
+$('camera').onchange=()=>{dirty=true;refreshTools();saveDraft()};
 $('protectFace').onchange=()=>{dirty=true;saveDraft()};
 for(const id of ['zoom','offset'])$(id).oninput=()=>{cameraLabels();dirty=true;saveDraft()};
+function refreshTools(){
+ for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===blurMode));
+ for(const b of document.querySelectorAll('[data-strength]'))b.setAttribute('aria-pressed',String(Number(b.dataset.strength)===Number($('blur').value)));
+ $('blurControls').hidden=!(currentTab==='blur'||currentTab==='smart');
+ $('maskControls').hidden=!(currentTab==='smart'||(currentTab==='blur'&&blurMode==='selective'));
+ $('enableSmart').textContent=blurMode==='selective'?'Blur selettivo attivo':'Attiva blur selettivo';
+ $('enableSmart').setAttribute('aria-pressed',String(blurMode==='selective'));
+ const effects=[];if(blurMode!=='off'&&Number($('blur').value)>0)effects.push((blurMode==='full'?'Blur normale':'Blur selettivo')+' '+$('blur').value);if($('camera').checked)effects.push('Smart Camera');
+ $('effectClip').textContent=effects.join(' + ')||'Nessun effetto';$('effectClip').classList.toggle('inactive',!effects.length);
+}
+function selectTab(tab){
+ currentTab=tab;for(const b of document.querySelectorAll('[data-tab]')){const on=b.dataset.tab===tab;b.setAttribute('aria-selected',String(on));$('pane-'+b.dataset.tab).hidden=!on}
+ refreshTools();dirty=true;
+}
+function setMode(mode){
+ blurMode=mode;if(mode!=='off'&&Number($('blur').value)===0){$('blur').value=18;$('blurVal').value=18}
+ if(mode==='selective'&&loaded&&!spots.length)addSpot();
+ refreshTools();dirty=true;saveDraft();
+}
+function updateMarkers(){
+ const spot=active(),a=spot?.keys||[],host=$('markers');
+ host.replaceChildren();
+ if(!loaded||!v.duration)return;
+ const step=Math.max(1,Math.ceil(a.length/80));
+ a.forEach((k,i)=>{if(i%step!==0&&i!==a.length-1)return;const b=button('',()=>{v.pause();v.currentTime=k.t},'marker');b.title='Keyframe '+k.t.toFixed(2)+' s';b.setAttribute('aria-label',b.title);b.style.left=clamp(k.t/v.duration*100,0,100)+'%';host.append(b)});
+}
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>selectTab(b.dataset.tab);
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
+for(const b of document.querySelectorAll('[data-strength]'))b.onclick=()=>{$('blur').value=b.dataset.strength;$('blur').oninput()};
+$('enableSmart').onclick=()=>setMode('selective');
+$('cameraSetup').onclick=()=>selectTab('smart');
+$('exportShortcut').onclick=()=>{selectTab('export');$('pane-export').scrollIntoView({block:'nearest',behavior:'smooth'})};
+refreshTools();
 async function detectorForTracking(){
  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
  const {FaceDetector,FilesetResolver}=await import(base+'/vision_bundle.mjs');
