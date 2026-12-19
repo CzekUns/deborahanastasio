@@ -252,7 +252,7 @@ $('export').onclick=async()=>{
         await queue;
         if(!canceled&&bytes){
           const type=recorder.mimeType||mime;let blob;
-          if(sink){await sink.writer.close();const file=await sink.handle.getFile();blob=file;diskDownload={root:sink.root,name:sink.name}}
+          if(sink){await sink.writer.close();const file=await sink.handle.getFile();blob=new Blob([file],{type});diskDownload={root:sink.root,name:sink.name}}
           else blob=new Blob(chunks,{type});
           downloadUrl=URL.createObjectURL(blob);const link=$('download');link.href=downloadUrl;link.download=$('fileName').textContent.replace(/\.[^.]+$/,'')+'-deborah-studio.'+(type.includes('mp4')?'mp4':'webm');link.hidden=false;status('Esportazione completata · '+(blob.size/1048576).toFixed(1)+' MB. Scarica il file.');
         }else{await discard();status(error||'Esportazione annullata.')}
