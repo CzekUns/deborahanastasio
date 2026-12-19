@@ -9,7 +9,7 @@
 </style>
 </head>
 <body>
-<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><div><h1>Deborah Studio</h1><small>Video editor · v0.1 · Blur selettivo</small></div></header>
+<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><div><h1>Deborah Studio</h1><small>Video editor · v0.2 · Export stabile</small></div></header>
 <main>
 <p class="muted">I video vengono elaborati sul tuo dispositivo, senza upload. Consigliato Chrome o Edge su PC.</p>
 <fieldset id="editor">
@@ -35,10 +35,10 @@
 <div class="row" id="keys"></div>
 <p class="muted">Sposta la timeline e cambia posizione/dimensione: lo spot si muoverà tra i punti in modo lineare.</p>
 <hr><h2>04 · Esporta</h2>
-<label for="quality">Risoluzione massima (lato lungo)</label><select id="quality"><option value="1280">1280 px · leggera</option><option value="1920" selected>1920 px · Full HD</option><option value="2160">2160 px</option></select>
-<label for="format">Formato</label><select id="format"></select>
+<label for="quality">Risoluzione massima (lato lungo)</label><select id="quality"><option value="960">960 px · sicura</option><option value="1280" selected>1280 px · consigliata</option><option value="1920">1920 px · Full HD (PC)</option></select>
+<label for="fps">Fotogrammi al secondo</label><select id="fps"><option value="20">20 fps · leggero</option><option value="24" selected>24 fps · consigliato</option><option value="30">30 fps</option></select><label for="format">Formato</label><select id="format"></select>
 <div class="row"><button id="export" class="primary" disabled>Esporta video</button></div>
-<small>Esportazione in tempo reale con audio, se supportata. Mantieni la scheda visibile; non bloccare lo schermo.</small>
+<small>Esportazione in tempo reale con audio. Per video pesanti usa 960 px / 20 fps. Maschere salvate automaticamente sul dispositivo: reimporta lo stesso file se la scheda si chiude.</small>
 </aside>
 </div></fieldset>
 <div class="row"><button id="cancel" hidden>Annulla esportazione</button><a id="download" hidden>Scarica il video</a></div>
@@ -48,13 +48,16 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const v=$('source'), c=$('preview'), ctx=c.getContext('2d',{alpha:false});
-const sharp=document.createElement('canvas'), sc=sharp.getContext('2d');
 const mask=document.createElement('canvas'), mc=mask.getContext('2d');
 const low=document.createElement('canvas'), lc=low.getContext('2d');
 const padded=document.createElement('canvas'), pc=padded.getContext('2d');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const fields=[['x','Posizione X',0,1,.005],['y','Posizione Y',0,1,.005],['rx','Larghezza',.025,.85,.005],['ry','Altezza',.025,.85,.005],['f','Morbidezza',0,.95,.01]];
-let spots=[], selected=null, uid=0, url=null, downloadUrl=null, loaded=false, exporting=false, recorder=null, canceled=false, audio=null, audioSource=null, monitor=null, drag=null, dirty=true;
+let spots=[], selected=null, uid=0, url=null, downloadUrl=null, diskDownload=null, loaded=false, exporting=false, recorder=null, canceled=false, audio=null, audioSource=null, monitor=null, drag=null, dirty=true, lastFrame=0, lastMediaTime=-1, fileIdentity=null, exportFps=24;
+const previewLimit=matchMedia('(pointer:coarse)').matches?720:960;
+const draftKey='deborah-studio-draft-v2';
+function saveDraft(){if(!loaded||!fileIdentity||exporting)return;try{localStorage.setItem(draftKey,JSON.stringify({file:fileIdentity,spots,selected,uid,blur:$('blur').value,quality:$('quality').value,fps:$('fps').value,format:$('format').value}))}catch{}}
+function restoreDraft(){try{const d=JSON.parse(localStorage.getItem(draftKey));if(!d||d.file!==fileIdentity||!Array.isArray(d.spots))return false;spots=d.spots;selected=d.selected;uid=d.uid;$('blur').value=d.blur;$('blurVal').value=d.blur;for(const id of ['quality','fps','format'])if([...$(id).options].some(o=>o.value===d[id]))$(id).value=d[id];syncPanel();return true}catch{return false}}
 const supportsFilter='filter' in ctx;
 function status(s){$('status').textContent=s}
 function active(){return spots.find(s=>s.id===selected)}
@@ -72,7 +75,7 @@ function setPose(s,patch){
 function resize(limit){
  const scale=Math.min(1,limit/Math.max(v.videoWidth,v.videoHeight));
  c.width=Math.max(2,Math.round(v.videoWidth*scale/2)*2);c.height=Math.max(2,Math.round(v.videoHeight*scale/2)*2);
- for(const cv of [sharp,mask]){cv.width=c.width;cv.height=c.height} dirty=true;
+ mask.width=c.width;mask.height=c.height;lastMediaTime=-1;dirty=true;
 }
 function render(){
  if(!loaded||v.readyState<2)return;
@@ -82,24 +85,28 @@ function render(){
  const original=!exporting&&$('original').checked;
  if(original||!strength){ctx.drawImage(v,0,0,w,h)}
  else{
+   // Blur on a reduced canvas; the original sharp zones remain full-resolution.
+   const long=Math.max(w,h), ratio=Math.min(1,Math.max(240,Math.round(1080/(1+strength/10)))/long);
+   const lw=Math.max(2,Math.round(w*ratio)),lh=Math.max(2,Math.round(h*ratio));
+   if(low.width!==lw||low.height!==lh){low.width=lw;low.height=lh}
+   lc.drawImage(v,0,0,lw,lh);
+   ctx.imageSmoothingEnabled=true;
    if(supportsFilter){
-     const b=strength*Math.max(w,h)/1080, pad=Math.ceil(b*2);
-     const pw=w+2*pad,ph=h+2*pad;
+     const b=Math.max(.35,strength*long/1080*ratio),pad=Math.ceil(b*3),pw=lw+pad*2,ph=lh+pad*2;
      if(padded.width!==pw||padded.height!==ph){padded.width=pw;padded.height=ph}
-     const sw=v.videoWidth,sh=v.videoHeight;
-     pc.drawImage(v,pad,pad,w,h);
-     // Extend the edge pixels without shifting the original frame.
-     pc.drawImage(v,0,0,1,sh,0,pad,pad,h);
-     pc.drawImage(v,sw-1,0,1,sh,pad+w,pad,pad,h);
-     pc.drawImage(v,0,0,sw,1,pad,0,w,pad);
-     pc.drawImage(v,0,sh-1,sw,1,pad,pad+h,w,pad);
-     for(const [sx,sy,dx,dy] of [[0,0,0,0],[sw-1,0,pad+w,0],[0,sh-1,0,pad+h],[sw-1,sh-1,pad+w,pad+h]])pc.drawImage(v,sx,sy,1,1,dx,dy,pad,pad);
-     ctx.save();ctx.filter='blur('+b+'px)';ctx.drawImage(padded,-pad,-pad);ctx.restore();
+     pc.drawImage(low,pad,pad);
+     pc.drawImage(low,0,0,1,lh,0,pad,pad,lh);
+     pc.drawImage(low,lw-1,0,1,lh,pad+lw,pad,pad,lh);
+     pc.drawImage(low,0,0,lw,1,pad,0,lw,pad);
+     pc.drawImage(low,0,lh-1,lw,1,pad,pad+lh,lw,pad);
+     for(const [sx,sy,dx,dy] of [[0,0,0,0],[lw-1,0,pad+lw,0],[0,lh-1,0,pad+lh],[lw-1,lh-1,pad+lw,pad+lh]])pc.drawImage(low,sx,sy,1,1,dx,dy,pad,pad);
+     // Filter at the reduced resolution, then upscale the cropped center.
+     lc.save();lc.filter='blur('+b+'px)';lc.drawImage(padded,-pad,-pad);lc.restore();
+     ctx.drawImage(low,0,0,w,h);
    }else{
-     // Fallback: downsample and upscale smoothly on browsers without Canvas filter.
-     const factor=Math.max(2,Math.round(strength*.9));
-     low.width=Math.max(2,Math.round(w/factor));low.height=Math.max(2,Math.round(h/factor));
-     lc.drawImage(v,0,0,low.width,low.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(low,0,0,w,h);
+     const f=Math.max(2,Math.round(strength*.9)),tw=Math.max(2,Math.round(w/f)),th=Math.max(2,Math.round(h/f));
+     if(padded.width!==tw||padded.height!==th){padded.width=tw;padded.height=th}
+     pc.drawImage(low,0,0,tw,th);ctx.drawImage(padded,0,0,w,h);
    }
    if(spots.length){
      mc.clearRect(0,0,w,h);
@@ -111,8 +118,7 @@ function render(){
          g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,0)');mc.fillStyle=g;
        }mc.beginPath();mc.arc(0,0,1,0,2*Math.PI);mc.fill();mc.restore();
      }
-     sc.globalCompositeOperation='source-over';sc.clearRect(0,0,w,h);sc.drawImage(v,0,0,w,h);
-     sc.globalCompositeOperation='destination-in';sc.drawImage(mask,0,0);sc.globalCompositeOperation='source-over';ctx.drawImage(sharp,0,0);
+     mc.globalCompositeOperation='source-in';mc.drawImage(v,0,0,w,h);mc.globalCompositeOperation='source-over';ctx.drawImage(mask,0,0);
    }
  }
 }
@@ -132,7 +138,7 @@ function syncPanel(){
  $('deleteKey').disabled=!s||s.keys.length<2||!s.keys.some(k=>Math.abs(k.t-v.currentTime)<.04);
  $('spots').replaceChildren(...spots.map(q=>button('Spot '+q.id,()=>{selected=q.id;syncPanel();dirty=true},q.id===selected?'active':'')));
  $('keys').replaceChildren(...(s?s.keys.map(k=>button(k.t.toFixed(2)+' s',()=>{v.pause();v.currentTime=k.t})):[]));
- syncSliders();
+ syncSliders();saveDraft();
 }
 function syncSliders(){
  const s=active(),p=s&&poseAt(s,v.currentTime);
@@ -160,15 +166,15 @@ c.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId||exporting)
 for(const event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,()=>{if(drag){drag=null;syncPanel()}});
 function fmt(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
 function timeUI(){if(!loaded)return;$('seek').value=v.currentTime;$('clock').textContent=fmt(v.currentTime)+' / '+fmt(v.duration);if(!exporting)syncSliders();if(exporting)$('progress').value=clamp(v.currentTime/v.duration,0,1)}
-function loop(){if(loaded&&v.readyState>=2&&(!v.paused||dirty||exporting)){render();guides();timeUI();dirty=false}requestAnimationFrame(loop)}
+function loop(now){try{if(loaded&&v.readyState>=2&&(dirty||(!v.paused&&v.currentTime!==lastMediaTime&&now-lastFrame>=1000/(exporting?exportFps:24)-3))){render();if(!exporting)guides();timeUI();dirty=false;lastFrame=now;lastMediaTime=v.currentTime}}catch(e){if(exporting)finish(true);else v.pause();dirty=false;status('Errore di rendering: '+e.message)}requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 function ready(on){for(const id of ['play','back','forward','seek','add'])$(id).disabled=!on;$('export').disabled=!on||!formats.length||!c.captureStream}
-function clearDownload(){if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;$('download').hidden=true;$('download').removeAttribute('href')}
+function clearDownload(){if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;if(diskDownload){diskDownload.root.removeEntry(diskDownload.name).catch(()=>{});diskDownload=null}$('download').hidden=true;$('download').removeAttribute('href')}
 $('file').onchange=()=>{
- const f=$('file').files[0];if(!f||exporting)return;v.pause();loaded=false;ready(false);spots=[];selected=null;uid=0;syncPanel();$('guides').replaceChildren();ctx.fillRect(0,0,c.width,c.height);clearDownload();
+ const f=$('file').files[0];if(!f||exporting)return;saveDraft();fileIdentity=JSON.stringify([f.name,f.size,f.lastModified]);v.pause();loaded=false;ready(false);spots=[];selected=null;uid=0;syncPanel();$('guides').replaceChildren();ctx.fillRect(0,0,c.width,c.height);clearDownload();
  if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('fileName').textContent=f.name;v.src=url;v.load();status('Apertura video…');
 };
-v.onloadedmetadata=()=>{if(!Number.isFinite(v.duration)||v.duration<=0||!v.videoWidth){status('Video non valido o durata non disponibile.');return}resize(1280);loaded=true;$('seek').max=v.duration;ready(true);addSpot();status('Video pronto. '+(supportsFilter?'':'Sfocatura approssimata: filtro Canvas non supportato. ')+(!formats.length?'Esportazione non supportata da questo browser.':''));dirty=true};
+v.onloadedmetadata=()=>{if(!Number.isFinite(v.duration)||v.duration<=0||!v.videoWidth){status('Video non valido o durata non disponibile.');return}resize(previewLimit);loaded=true;$('seek').max=v.duration;ready(true);const restored=restoreDraft();if(!restored)addSpot();status((restored?'Progetto ripristinato. ':'Video pronto. ')+(supportsFilter?'':'Sfocatura approssimata: filtro Canvas non supportato. ')+(!formats.length?'Esportazione non supportata da questo browser.':''));dirty=true};
 v.onloadeddata=()=>{dirty=true};
 v.onerror=()=>{loaded=false;ready(false);status('Impossibile leggere il video: verifica formato e codec.');if(exporting)finish(true)};
 v.onseeked=()=>{dirty=true;timeUI();if(!exporting)syncPanel()};
@@ -178,13 +184,15 @@ $('play').onclick=()=>v.paused?v.play().catch(e=>status(e.message)):v.pause();
 $('seek').oninput=()=>{v.pause();v.currentTime=Number($('seek').value)};
 $('back').onclick=()=>{v.pause();v.currentTime=Math.max(0,v.currentTime-1)};
 $('forward').onclick=()=>{v.pause();v.currentTime=Math.min(v.duration,v.currentTime+1)};
-$('blur').oninput=()=>{$('blurVal').value=$('blur').value;dirty=true};
+$('blur').oninput=()=>{$('blurVal').value=$('blur').value;dirty=true;saveDraft()};
+for(const id of ['quality','fps','format'])$(id).onchange=saveDraft;
+window.addEventListener('pagehide',saveDraft);
 for(const id of ['original','showGuides'])$(id).onchange=()=>{dirty=true};
 const formats=typeof MediaRecorder==='undefined'?[]:[
  ['video/mp4;codecs=avc1.42001f,mp4a.40.2','MP4 (H.264/AAC)'],
  ['video/mp4','MP4 (codec del browser)'],
+ ['video/webm;codecs=vp8,opus','WebM VP8 (leggero)'],
  ['video/webm;codecs=vp9,opus','WebM VP9'],
- ['video/webm;codecs=vp8,opus','WebM VP8'],
  ['video/webm','WebM']
 ].filter(([type])=>MediaRecorder.isTypeSupported(type));
 for(const [type,label] of formats){const o=document.createElement('option');o.value=type;o.textContent=label;$('format').append(o)}
@@ -193,31 +201,66 @@ function seekTo(t){return new Promise((resolve,reject)=>{
  const timer=setTimeout(()=>{v.removeEventListener('seeked',done);reject(new Error('Timeout di posizionamento video'))},8000);
  function done(){clearTimeout(timer);resolve()}v.addEventListener('seeked',done,{once:true});v.currentTime=t;
 })}
-function unlock(){exporting=false;recorder=null;$('editor').disabled=false;$('cancel').hidden=true;$('progress').hidden=true;resize(1280);dirty=true;syncPanel()}
+function unlock(){exporting=false;recorder=null;$('editor').disabled=false;$('cancel').hidden=true;$('progress').hidden=true;resize(previewLimit);dirty=true;syncPanel()}
 function finish(cancel=false){canceled=cancel;v.pause();if(recorder&&recorder.state!=='inactive')recorder.stop()}
 $('cancel').onclick=()=>{canceled=true;finish(true)};
 v.onended=()=>{if(exporting)finish(canceled)};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&exporting){status('Esportazione interrotta: scheda non visibile.');finish(true)}});
+// Use browser-managed disk storage when possible instead of retaining all encoded chunks in RAM.
+async function openSink(){
+ if(!navigator.storage?.getDirectory)return null;
+ let root,name,handle;
+ try{
+   root=await navigator.storage.getDirectory();
+   name='deborah-export-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+   handle=await root.getFileHandle(name,{create:true});
+   const writer=await handle.createWritable();
+   return {root,name,handle,writer};
+ }catch{if(root&&name)await root.removeEntry(name).catch(()=>{});return null}
+}
 $('export').onclick=async()=>{
- if(!loaded||exporting)return;clearDownload();v.pause();exporting=true;canceled=false;$('editor').disabled=true;$('cancel').hidden=false;$('progress').hidden=false;$('progress').value=0;
- let stream=null, dest=null, chunks=[]; const oldTime=v.currentTime;
- const cleanup=()=>{stream?.getTracks().forEach(t=>t.stop());if(dest&&audioSource){try{audioSource.disconnect(dest)}catch{}}if(monitor)monitor.gain.value=1;unlock();v.currentTime=oldTime};
+ if(!loaded||exporting)return;saveDraft();clearDownload();v.pause();exporting=true;canceled=false;$('editor').disabled=true;$('cancel').hidden=false;$('progress').hidden=false;$('progress').value=0;$('guides').replaceChildren();
+ let stream=null,dest=null,chunks=[],sink=null,queue=Promise.resolve(),bytes=0,pending=0,error='',cleaned=false;const oldTime=v.currentTime;
+ const maxRam=80*1024*1024;
+ const cleanup=()=>{if(cleaned)return;cleaned=true;stream?.getTracks().forEach(t=>t.stop());dest?.stream.getTracks().forEach(t=>t.stop());if(dest&&audioSource){try{audioSource.disconnect(dest)}catch{}}if(monitor)monitor.gain.value=1;unlock();if(loaded)v.currentTime=oldTime};
+ const discard=async()=>{if(sink){try{await sink.writer.abort()}catch{}await sink.root.removeEntry(sink.name).catch(()=>{})}};
+ const fail=msg=>{error=msg;finish(true)};
  try{
    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('AudioContext non disponibile');
    if(!audio){audio=new AC();audioSource=audio.createMediaElementSource(v);monitor=audio.createGain();audioSource.connect(monitor);monitor.connect(audio.destination)}
    await audio.resume();dest=audio.createMediaStreamDestination();audioSource.connect(dest);monitor.gain.value=0;
-   resize(Number($('quality').value));await seekTo(0);if(canceled)throw new Error('Esportazione annullata');render();
-   stream=c.captureStream(30);for(const t of dest.stream.getAudioTracks())stream.addTrack(t);
-   const mime=$('format').value;recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.max(2500000,Math.min(12000000,c.width*c.height*4)),audioBitsPerSecond:192000});
-   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-   recorder.onerror=()=>{canceled=true;status('Errore di codifica. Prova un altro formato o risoluzione.');finish(true)};
-   recorder.onstop=()=>{
-      if(!canceled&&chunks.length){const type=recorder.mimeType||mime,blob=new Blob(chunks,{type});downloadUrl=URL.createObjectURL(blob);const link=$('download');link.href=downloadUrl;link.download=$('fileName').textContent.replace(/\.[^.]+$/,'')+'-deborah-studio.'+(type.includes('mp4')?'mp4':'webm');link.hidden=false;status('Esportazione completata · '+(blob.size/1048576).toFixed(1)+' MB. Scarica il file.')}
-      else status('Esportazione annullata o non riuscita.');
-      chunks=[];cleanup();
+   sink=await openSink();if(canceled)throw new Error('Esportazione annullata');
+   exportFps=Number($('fps').value);resize(Number($('quality').value));
+   const bitrate=Math.max(900000,Math.min(4500000,Math.round(c.width*c.height*exportFps*.13)));
+   if(!sink&&(bitrate+128000)*v.duration/8>maxRam*.9)throw new Error('Video troppo lungo per la memoria disponibile: prova 960 px / 20 fps oppure una clip più corta.');
+   await seekTo(0);if(canceled)throw new Error('Esportazione annullata');render();
+   stream=c.captureStream(exportFps);for(const t of dest.stream.getAudioTracks())stream.addTrack(t);
+   const mime=$('format').value;recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate,audioBitsPerSecond:128000});
+   recorder.ondataavailable=e=>{
+     if(!e.data.size||canceled)return;bytes+=e.data.size;
+     if(sink){
+       pending+=e.data.size;
+       if(pending>24*1024*1024){fail('Scrittura su disco troppo lenta. Riprova a risoluzione inferiore.');return}
+       queue=queue.then(()=>sink.writer.write(e.data)).catch(err=>{fail('Scrittura non riuscita: '+err.message)}).finally(()=>{pending-=e.data.size});
+     }else{
+       if(bytes>maxRam){fail('Limite memoria raggiunto. Riprova in modalità leggera.');return}chunks.push(e.data);
+     }
    };
-   recorder.start(1000);status('Esportazione in corso. Mantieni aperta e visibile questa scheda.');await v.play();
- }catch(e){if(recorder&&recorder.state!=='inactive'){canceled=true;finish(true)}else{cleanup();status('Esportazione non riuscita: '+e.message)}}
+   recorder.onerror=()=>fail('Errore di codifica. Prova un altro formato o risoluzione.');
+   recorder.onstop=async()=>{
+      try{
+        await queue;
+        if(!canceled&&bytes){
+          const type=recorder.mimeType||mime;let blob;
+          if(sink){await sink.writer.close();const file=await sink.handle.getFile();blob=file;diskDownload={root:sink.root,name:sink.name}}
+          else blob=new Blob(chunks,{type});
+          downloadUrl=URL.createObjectURL(blob);const link=$('download');link.href=downloadUrl;link.download=$('fileName').textContent.replace(/\.[^.]+$/,'')+'-deborah-studio.'+(type.includes('mp4')?'mp4':'webm');link.hidden=false;status('Esportazione completata · '+(blob.size/1048576).toFixed(1)+' MB. Scarica il file.');
+        }else{await discard();status(error||'Esportazione annullata.')}
+      }catch(e){await discard();status('Salvataggio non riuscito: '+e.message)}
+      finally{chunks=[];cleanup()}
+   };
+   recorder.start(1000);status('Esportazione '+(sink?'su memoria locale':'in modalità RAM')+' · '+c.width+'×'+c.height+' · '+exportFps+' fps. Mantieni la scheda visibile.');await v.play();
+ }catch(e){if(recorder&&recorder.state!=='inactive'){fail(e.message)}else{await discard();cleanup();status('Esportazione non riuscita: '+e.message)}}
 };
 </script>
 </body></html>
