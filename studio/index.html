@@ -9,7 +9,7 @@
 </style>
 </head>
 <body>
-<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><div><h1>Deborah Studio</h1><small>Video editor · v0.3 · Smart Tracking</small></div></header>
+<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><div><h1>Deborah Studio</h1><small>Video editor · v0.4 · Smart Tracking protetto</small></div></header>
 <main>
 <p class="muted">I video vengono elaborati sul tuo dispositivo, senza upload. Consigliato Chrome o Edge su PC.</p>
 <fieldset id="editor">
@@ -38,6 +38,7 @@
 <p class="muted">Ferma il video dove il volto è visibile, posiziona uno spot sul volto e avvia l'analisi. Il modello individua i volti, non identifica le persone. L'analisi sostituisce i keyframe dello spot selezionato.</p>
 <div class="row"><button id="track" class="primary" disabled>Segui volto selezionato</button></div>
 <small id="trackInfo">Nessuna analisi. Internet necessario solo per caricare il modello AI.</small>
+<label><input id="protectFace" type="checkbox" checked> Proteggi il volto se il tracking è incerto</label><small>La sfocatura viene attenuata o disattivata nelle parti in cui il volto non è stato rilevato con sicurezza.</small><p id="protectionInfo" class="muted" aria-live="polite"></p>
 <label><input id="camera" type="checkbox"> Smart Camera · segui uno spot</label>
 <label for="cameraTarget">Soggetto da seguire</label><select id="cameraTarget"></select>
 <label for="zoom">Zoom <output id="zoomVal">125%</output></label><input id="zoom" type="range" min="100" max="200" value="125">
@@ -66,14 +67,15 @@ let spots=[], selected=null, uid=0, url=null, downloadUrl=null, diskDownload=nul
 let analyzing=false, analysisCanceled=false, cameraId=null;
 const previewLimit=matchMedia('(pointer:coarse)').matches?720:960;
 const draftKey='deborah-studio-draft-v2';
-function saveDraft(){if(!loaded||!fileIdentity||exporting||analyzing)return;try{localStorage.setItem(draftKey,JSON.stringify({file:fileIdentity,spots,selected,uid,blur:$('blur').value,quality:$('quality').value,fps:$('fps').value,format:$('format').value,camera:$('camera').checked,cameraId,zoom:$('zoom').value,offset:$('offset').value}))}catch{}}
-function restoreDraft(){try{const d=JSON.parse(localStorage.getItem(draftKey));if(!d||d.file!==fileIdentity||!Array.isArray(d.spots))return false;spots=d.spots;selected=d.selected;uid=d.uid;$('blur').value=d.blur;$('blurVal').value=d.blur;for(const id of ['quality','fps','format'])if([...$(id).options].some(o=>o.value===d[id]))$(id).value=d[id];cameraId=d.cameraId??null;$('camera').checked=!!d.camera;$('zoom').value=d.zoom??125;$('offset').value=d.offset??0;cameraLabels();syncPanel();return true}catch{return false}}
+function saveDraft(){if(!loaded||!fileIdentity||exporting||analyzing)return;try{localStorage.setItem(draftKey,JSON.stringify({file:fileIdentity,spots,selected,uid,blur:$('blur').value,quality:$('quality').value,fps:$('fps').value,format:$('format').value,camera:$('camera').checked,cameraId,zoom:$('zoom').value,offset:$('offset').value,protectFace:$('protectFace').checked}))}catch{}}
+function restoreDraft(){try{const d=JSON.parse(localStorage.getItem(draftKey));if(!d||d.file!==fileIdentity||!Array.isArray(d.spots))return false;spots=d.spots;selected=d.selected;uid=d.uid;$('blur').value=d.blur;$('blurVal').value=d.blur;for(const id of ['quality','fps','format'])if([...$(id).options].some(o=>o.value===d[id]))$(id).value=d[id];cameraId=d.cameraId??null;$('camera').checked=!!d.camera;$('zoom').value=d.zoom??125;$('offset').value=d.offset??0;$('protectFace').checked=d.protectFace!==false;cameraLabels();syncPanel();return true}catch{return false}}
 const supportsFilter='filter' in ctx;
 function status(s){$('status').textContent=s}
 function active(){return spots.find(s=>s.id===selected)}
 function poseAt(s,t){
  const a=s.keys; if(t<=a[0].t)return {...a[0]}; if(t>=a.at(-1).t)return {...a.at(-1)};
- const i=a.findIndex(k=>k.t>=t), p=a[i-1],q=a[i],u=(t-p.t)/(q.t-p.t);
+ let lo=1,hi=a.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(a[mid].t<t)lo=mid+1;else hi=mid}
+ const i=lo,p=a[i-1],q=a[i],u=(t-p.t)/(q.t-p.t);
  const out={t}; for(const [k] of fields)out[k]=p[k]+(q[k]-p[k])*u; return out;
 }
 function setPose(s,patch){
@@ -98,11 +100,32 @@ function framing(t){
  return {z,x:clamp(x-.5/z,0,1-1/z),y:clamp(y-.5/z,0,1-1/z)};
 }
 function cameraLabels(){$('zoomVal').value=$('zoom').value+'%';$('offsetVal').value=$('offset').value+'%'}
+// Interpolate detection reliability between sampled frames, with a conservative
+// unblurred fallback around uncertain samples and outside the scanned interval.
+function trackingReliability(spot,t){
+ const a=spot.tracking?.samples;
+ if(!a?.length)return 1;
+ if(t<a[0].t-.05||t>a.at(-1).t+.05)return 0;
+ let lo=0,hi=a.length-1;
+ while(lo<hi){const mid=(lo+hi)>>1;if(a[mid].t<t)lo=mid+1;else hi=mid}
+ const left=a[Math.max(0,lo-1)],right=a[lo];
+ if(!left.ok||!right.ok)return 0;
+ const margin=Math.max(.15,spot.tracking.step||.2);
+ for(let i=lo;i>=0&&t-a[i].t<=margin+.05;i--){if(!a[i].ok)return 0}
+ for(let i=lo;i<a.length&&a[i].t-t<=margin+.05;i++){if(!a[i].ok)return 0}
+ return 1;
+}
+function blurReliability(t){
+ if(!$('protectFace').checked)return 1;
+ let rel=1;for(const s of spots){if(s.tracking)rel=Math.min(rel,trackingReliability(s,t))}
+ return rel;
+}
 function render(){
  if(!loaded||v.readyState<2)return;
  const w=c.width,h=c.height,t=v.currentTime;
  ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
- const strength=Number($('blur').value);
+ const reliability=blurReliability(t),strength=Number($('blur').value)*reliability;
+ if(!exporting){const message=reliability===0?'Protezione attiva · sfocatura sospesa in questo punto.':'';if($('protectionInfo').textContent!==message)$('protectionInfo').textContent=message}
  const original=!exporting&&$('original').checked;
  if(original||!strength){ctx.drawImage(v,0,0,w,h)}
  else{
@@ -227,6 +250,7 @@ const formats=typeof MediaRecorder==='undefined'?[]:[
 for(const [type,label] of formats){const o=document.createElement('option');o.value=type;o.textContent=label;$('format').append(o)}
 $('cameraTarget').onchange=()=>{cameraId=Number($('cameraTarget').value);dirty=true;saveDraft()};
 $('camera').onchange=()=>{dirty=true;saveDraft()};
+$('protectFace').onchange=()=>{dirty=true;saveDraft()};
 for(const id of ['zoom','offset'])$(id).oninput=()=>{cameraLabels();dirty=true;saveDraft()};
 async function detectorForTracking(){
  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
@@ -250,7 +274,7 @@ $('track').onclick=async()=>{
  const spot=active();if(!loaded||!spot||analyzing||exporting)return;
  v.pause();saveDraft();const start=v.currentTime,seed=poseAt(spot,start);
  analyzing=true;analysisCanceled=false;$('editor').disabled=true;$('cancel').hidden=false;$('cancel').textContent='Annulla analisi';$('progress').hidden=false;$('progress').value=0;
- let detector=null,frames=[],misses=0,count=0;
+ let detector=null,frames=[],samples=[],misses=0,count=0;
  const probe=document.createElement('canvas'),pctx=probe.getContext('2d',{alpha:false});
  const scale=Math.min(1,768/Math.max(v.videoWidth,v.videoHeight));
  probe.width=Math.max(2,Math.round(v.videoWidth*scale));probe.height=Math.max(2,Math.round(v.videoHeight*scale));
@@ -268,20 +292,21 @@ $('track').onclick=async()=>{
  try{
    status('Caricamento modello AI per il rilevamento dei volti…');detector=await detectorForTracking();
    const face=nearestFace(await detect(anchor),seed,true);if(!face)throw Error('Nessun volto riconosciuto nello spot. Scegli un fotogramma più chiaro e centra la maschera.');
-   frames.push(key(face,anchor));status('Analisi del movimento: mantieni aperta questa scheda.');
+   frames.push(key(face,anchor));samples.push({t:anchor,ok:true});status('Analisi del movimento: mantieni aperta questa scheda.');
    for(const direction of [1,-1]){
      let prev=face,t=anchor,consecutive=0;
      while(direction===1?t<end-.001:t>.001){
        t=clamp(t+step*direction,0,end);
        const f=nearestFace(await detect(t),prev);
+       samples.push({t,ok:!!f});
        if(f){frames.push(key(f,t));prev=f;consecutive=0}
        else{misses++;consecutive++;frames.push(key(prev,t));if(consecutive>=5)break}
      }
    }
    if(analysisCanceled)throw Error('Analisi annullata');
-   frames.sort((a,b)=>a.t-b.t);spot.keys=frames;cameraId=spot.id;
+   frames.sort((a,b)=>a.t-b.t);samples.sort((a,b)=>a.t-b.t);spot.keys=frames;spot.tracking={samples,step};cameraId=spot.id;
    const first=frames[0].t,last=frames.at(-1).t,incomplete=first>.05||last<end-.05;
-   const note='Tracking: '+frames.length+' keyframe · '+misses+' rilevamenti mancanti'+(incomplete?' · copertura parziale '+first.toFixed(1)+'–'+last.toFixed(1)+' s':'')+'. Controlla tutta la clip e correggi gli spot se necessario.';
+   const note='Tracking: '+frames.length+' keyframe · '+misses+' rilevamenti mancanti'+(incomplete?' · copertura parziale '+first.toFixed(1)+'–'+last.toFixed(1)+' s':'')+'. La protezione sospende il blur nei punti incerti. Controlla tutta la clip.';
    $('trackInfo').textContent=note;status(note);
  }catch(e){status('Tracking non completato: '+e.message)}
  finally{try{detector?.close()}catch{}probe.width=probe.height=1;analyzing=false;$('editor').disabled=false;$('cancel').hidden=true;$('cancel').textContent='Annulla esportazione';$('progress').hidden=true;try{await seekTo(start)}catch{}syncPanel();dirty=true;saveDraft()}
