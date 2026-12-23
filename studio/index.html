@@ -12,7 +12,7 @@
 </style>
 </head>
 <body>
-<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><h1>Deborah Studio</h1><span class="version">EDITOR · 0.5</span></header>
+<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><h1>Deborah Studio</h1><span class="version">EDITOR · 0.6 · FACE LOCK</span></header>
 <main>
 <fieldset id="editor">
 <div class="topbar"><label class="file" for="file">＋ Importa<input id="file" type="file" accept="video/*"></label><span id="fileName" class="filename">Nessun video</span><button id="exportShortcut" class="primary" type="button">Esporta ↗</button></div>
@@ -70,8 +70,8 @@
 <label><input id="camera" type="checkbox"> Attiva inquadratura automatica</label>
 <label for="cameraTarget">Soggetto da seguire</label><select id="cameraTarget"></select>
 <div class="row"><button id="cameraSetup" disabled>Seleziona / segui volto</button></div>
-<label for="zoom">Zoom <output id="zoomVal">125%</output></label><input id="zoom" type="range" min="100" max="200" value="125">
-<label for="offset">Inquadratura sotto il volto <output id="offsetVal">0%</output></label><input id="offset" type="range" min="0" max="30" value="0">
+<div class="row"><button id="facePick" type="button">① Posiziona sul volto</button><button id="faceAnalyze" class="primary" type="button" disabled>② Analizza tutta la clip</button></div><small id="faceInfo" aria-live="polite">Seleziona il volto sul fotogramma, poi analizza la clip offline.</small><label for="zoom">Zoom iniziale <output id="zoomVal">125%</output></label><input id="zoom" type="range" min="100" max="200" value="125">
+<label for="lock">Rigidità Face Lock <output id="lockVal">90%</output></label><input id="lock" type="range" min="0" max="100" step="5" value="90"><label><input id="adaptiveZoom" type="checkbox" checked> Zoom adattivo per mantenere il volto al centro</label><label for="offset">Inquadratura sotto il volto <output id="offsetVal">0%</output></label><input id="offset" type="range" min="0" max="30" value="0">
 <small>Ai bordi la camera si ferma per non creare zone nere. Un ingrandimento del 125–130% è un buon punto di partenza.</small>
 </section>
 <section id="pane-export" class="tool-section" role="tabpanel" aria-labelledby="tab-export" hidden>
@@ -99,8 +99,8 @@ let spots=[], selected=null, uid=0, url=null, downloadUrl=null, diskDownload=nul
 let analyzing=false, analysisCanceled=false, cameraId=null, blurMode='off', currentTab='blur', trackingForCamera=false;
 const previewLimit=matchMedia('(pointer:coarse)').matches?720:960;
 const draftKey='deborah-studio-draft-v2';
-function saveDraft(){if(!loaded||!fileIdentity||exporting||analyzing)return;try{localStorage.setItem(draftKey,JSON.stringify({file:fileIdentity,spots,selected,uid,blur:$('blur').value,quality:$('quality').value,fps:$('fps').value,format:$('format').value,camera:$('camera').checked,cameraId,zoom:$('zoom').value,offset:$('offset').value,protectFace:$('protectFace').checked,blurMode}))}catch{}}
-function restoreDraft(){try{const d=JSON.parse(localStorage.getItem(draftKey));if(!d||d.file!==fileIdentity||!Array.isArray(d.spots))return false;spots=d.spots;selected=d.selected;uid=d.uid;$('blur').value=d.blur;$('blurVal').value=d.blur;for(const id of ['quality','fps','format'])if([...$(id).options].some(o=>o.value===d[id]))$(id).value=d[id];cameraId=d.cameraId??null;$('camera').checked=!!d.camera;$('zoom').value=d.zoom??125;$('offset').value=d.offset??0;$('protectFace').checked=d.protectFace!==false;blurMode=['off','full','selective'].includes(d.blurMode)?d.blurMode:'selective';cameraLabels();syncPanel();refreshTools();return true}catch{return false}}
+function saveDraft(){if(!loaded||!fileIdentity||exporting||analyzing)return;try{localStorage.setItem(draftKey,JSON.stringify({file:fileIdentity,spots,selected,uid,blur:$('blur').value,quality:$('quality').value,fps:$('fps').value,format:$('format').value,camera:$('camera').checked,cameraId,zoom:$('zoom').value,lock:$('lock').value,adaptiveZoom:$('adaptiveZoom').checked,offset:$('offset').value,protectFace:$('protectFace').checked,blurMode}))}catch{}}
+function restoreDraft(){try{const d=JSON.parse(localStorage.getItem(draftKey));if(!d||d.file!==fileIdentity||!Array.isArray(d.spots))return false;spots=d.spots;selected=d.selected;uid=d.uid;$('blur').value=d.blur;$('blurVal').value=d.blur;for(const id of ['quality','fps','format'])if([...$(id).options].some(o=>o.value===d[id]))$(id).value=d[id];cameraId=d.cameraId??null;$('camera').checked=!!d.camera;$('zoom').value=d.zoom??125;$('lock').value=d.lock??90;$('adaptiveZoom').checked=d.adaptiveZoom!==false;$('offset').value=d.offset??0;$('protectFace').checked=d.protectFace!==false;blurMode=['off','full','selective'].includes(d.blurMode)?d.blurMode:'selective';cameraLabels();syncPanel();refreshTools();return true}catch{return false}}
 const supportsFilter='filter' in ctx;
 function status(s){$('status').textContent=s}
 function active(){return spots.find(s=>s.id===selected)}
@@ -121,17 +121,26 @@ function resize(limit){
  c.width=Math.max(2,Math.round(v.videoWidth*scale/2)*2);c.height=Math.max(2,Math.round(v.videoHeight*scale/2)*2);
  mask.width=c.width;mask.height=c.height;lastMediaTime=-1;dirty=true;
 }
+// Offline Face Lock: face samples drive the same crop in preview and export.
 function framing(t){
- const s=spots.find(q=>q.id===cameraId);
- if(!$('camera').checked||!s||(!exporting&&$('original').checked))return {x:0,y:0,z:1};
- const z=Number($('zoom').value)/100;
- // Symmetric temporal smoothing prevents abrupt camera pans.
- const sample=[[-.36,1],[-.18,2],[0,3],[.18,2],[.36,1]];
- let x=0,y=0;for(const [dt,w] of sample){const p=poseAt(s,t+dt);x+=p.x*w/9;y+=p.y*w/9}
- y+=Number($('offset').value)/100;
+ const spot=spots.find(q=>q.id===cameraId);
+ if(!$('camera').checked||!spot||(!exporting&&$('original').checked))return {x:0,y:0,z:1};
+ const base=Math.max(1,Number($('zoom').value)/100),rigidity=Number($('lock').value)/100,offset=Number($('offset').value)/100;
+ const neighborhood=[[-.36,1],[-.18,2],[0,3],[.18,2],[.36,1]];
+ let sx=0,sy=0;
+ for(const [delta,w] of neighborhood){const p=poseAt(spot,clamp(t+delta,0,v.duration));sx+=p.x*w;sy+=p.y*w}
+ const p=poseAt(spot,t),x=clamp(rigidity*p.x+(1-rigidity)*sx/9,0,1),y=clamp(rigidity*p.y+(1-rigidity)*sy/9+offset,0,1);
+ let z=base;
+ if($('adaptiveZoom').checked){
+  for(const delta of [-.4,-.2,0,.2,.4]){
+   const q=poseAt(spot,clamp(t+delta,0,v.duration));
+   const px=clamp(q.x,.07,.93),py=clamp(q.y+offset,.07,.93);
+   z=Math.max(z,Math.min(2.8,1/(2*Math.max(.065,Math.min(px,1-px,py,1-py)-.015))));
+  }
+ }
  return {z,x:clamp(x-.5/z,0,1-1/z),y:clamp(y-.5/z,0,1-1/z)};
 }
-function cameraLabels(){$('zoomVal').value=$('zoom').value+'%';$('offsetVal').value=$('offset').value+'%'}
+function cameraLabels(){$('zoomVal').value=$('zoom').value+'%';$('lockVal').value=$('lock').value+'%';$('offsetVal').value=$('offset').value+'%'}
 // Interpolate detection reliability between sampled frames, with a conservative
 // unblurred fallback around uncertain samples and outside the scanned interval.
 function trackingReliability(spot,t){
@@ -222,6 +231,8 @@ function button(label,fn,cls=''){const b=document.createElement('button');b.type
 function syncPanel(){
  const s=active();
  $('remove').disabled=$('key').disabled=$('track').disabled=!s||!loaded;
+  $('facePick').disabled=!loaded||analyzing||exporting;
+  $('faceAnalyze').disabled=!loaded||!s||analyzing||exporting;
  if(!spots.some(q=>q.id===cameraId))cameraId=s?.id??spots[0]?.id??null;
  $('cameraTarget').replaceChildren(...spots.map(q=>new Option('Spot '+q.id,q.id)));$('cameraTarget').value=cameraId??'';
  $('deleteKey').disabled=!s||s.keys.length<2||!s.keys.some(k=>Math.abs(k.t-v.currentTime)<.04);
@@ -287,8 +298,9 @@ const formats=typeof MediaRecorder==='undefined'?[]:[
 for(const [type,label] of formats){const o=document.createElement('option');o.value=type;o.textContent=label;$('format').append(o)}
 $('cameraTarget').onchange=()=>{cameraId=Number($('cameraTarget').value);dirty=true;saveDraft()};
 $('camera').onchange=()=>{dirty=true;refreshTools();saveDraft()};
+$('adaptiveZoom').onchange=()=>{dirty=true;saveDraft()};
 $('protectFace').onchange=()=>{dirty=true;saveDraft()};
-for(const id of ['zoom','offset'])$(id).oninput=()=>{cameraLabels();dirty=true;saveDraft()};
+for(const id of ['zoom','offset','lock'])$(id).oninput=()=>{cameraLabels();dirty=true;saveDraft()};
 function refreshTools(){
  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===blurMode));
  for(const b of document.querySelectorAll('[data-strength]'))b.setAttribute('aria-pressed',String(Number(b.dataset.strength)===Number($('blur').value)));
@@ -296,7 +308,7 @@ function refreshTools(){
  $('maskControls').hidden=!(currentTab==='smart'||(currentTab==='blur'&&blurMode==='selective'));
  $('enableSmart').textContent=blurMode==='selective'?'Blur selettivo attivo':'Attiva blur selettivo';
  $('enableSmart').setAttribute('aria-pressed',String(blurMode==='selective'));
- const effects=[];if(blurMode!=='off'&&Number($('blur').value)>0)effects.push((blurMode==='full'?'Blur normale':'Blur selettivo')+' '+$('blur').value);if($('camera').checked)effects.push('Smart Camera');
+ const effects=[];if(blurMode!=='off'&&Number($('blur').value)>0)effects.push((blurMode==='full'?'Blur normale':'Blur selettivo')+' '+$('blur').value);if($('camera').checked)effects.push('Face Lock '+$('zoom').value+'% · '+$('lock').value+'%');
  $('effectClip').textContent=effects.join(' + ')||'Nessun effetto';$('effectClip').classList.toggle('inactive',!effects.length);
 }
 function selectTab(tab){
@@ -319,7 +331,16 @@ for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{trackingFo
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
 for(const b of document.querySelectorAll('[data-strength]'))b.onclick=()=>{$('blur').value=b.dataset.strength;$('blur').oninput()};
 $('enableSmart').onclick=()=>{trackingForCamera=false;setMode('selective')};
-$('cameraSetup').onclick=()=>{trackingForCamera=true;selectTab('smart');status('Posiziona lo spot sul volto e premi Segui volto. La sfocatura non verrà modificata.')};
+$('cameraSetup').onclick=()=>{$('facePick').click()};
+$('facePick').onclick=()=>{
+ if(!loaded||analyzing||exporting)return;
+ if(!active())addSpot();
+ trackingForCamera=true;selectTab('camera');$('showGuides').checked=true;$('original').checked=false;
+ status('Trascina lo spot sul volto e premi Analizza tutta la clip.');
+ $('faceInfo').textContent='Centra lo spot sul volto e analizza la clip senza keyframe manuali.';
+ dirty=true;guides();
+};
+$('faceAnalyze').onclick=()=>{if(!loaded||!active()||analyzing||exporting)return;trackingForCamera=true;$('track').click()};
 $('exportShortcut').onclick=()=>{selectTab('export');$('pane-export').scrollIntoView({block:'nearest',behavior:'smooth'})};
 refreshTools();
 async function detectorForTracking(){
@@ -370,15 +391,15 @@ $('track').onclick=async()=>{
        const f=nearestFace(await detect(t),prev);
        samples.push({t,ok:!!f});
        if(f){frames.push(key(f,t));prev=f;consecutive=0}
-       else{misses++;consecutive++;frames.push(key(prev,t));if(consecutive>=5)break}
+       else{misses++;consecutive++;frames.push(key(prev,t))}
      }
    }
    if(analysisCanceled)throw Error('Analisi annullata');
    frames.sort((a,b)=>a.t-b.t);samples.sort((a,b)=>a.t-b.t);spot.keys=frames;spot.tracking={samples,step};cameraId=spot.id;if(trackingForCamera){$('camera').checked=true;selectTab('camera')}else{blurMode='selective';if(Number($('blur').value)===0){$('blur').value=18;$('blurVal').value=18}}
    const first=frames[0].t,last=frames.at(-1).t,incomplete=first>.05||last<end-.05;
    const note='Tracking: '+frames.length+' keyframe · '+misses+' rilevamenti mancanti'+(incomplete?' · copertura parziale '+first.toFixed(1)+'–'+last.toFixed(1)+' s':'')+'. La protezione sospende il blur nei punti incerti. Controlla tutta la clip.';
-   $('trackInfo').textContent=note;status(note);
- }catch(e){status('Tracking non completato: '+e.message)}
+   $('trackInfo').textContent=note;$('faceInfo').textContent=note;status(note);dirty=true;
+ }catch(e){$('faceInfo').textContent='Analisi non completata: '+e.message;status('Tracking non completato: '+e.message)}
  finally{try{detector?.close()}catch{}probe.width=probe.height=1;analyzing=false;$('editor').disabled=false;$('cancel').hidden=true;$('cancel').textContent='Annulla esportazione';$('progress').hidden=true;try{await seekTo(start)}catch{}syncPanel();dirty=true;saveDraft()}
 };
 function seekTo(t){return new Promise((resolve,reject)=>{
