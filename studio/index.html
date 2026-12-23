@@ -12,7 +12,7 @@
 </style>
 </head>
 <body>
-<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><h1>Deborah Studio</h1><span class="version">EDITOR · 0.6 · FACE LOCK</span></header>
+<header><img src="../assets/brand/stella-v3/DA-chiaro.svg" alt="DA"><h1>Deborah Studio</h1><span class="version">EDITOR · 0.7 · FACE LOCK</span></header>
 <main>
 <fieldset id="editor">
 <div class="topbar"><label class="file" for="file">＋ Importa<input id="file" type="file" accept="video/*"></label><span id="fileName" class="filename">Nessun video</span><button id="exportShortcut" class="primary" type="button">Esporta ↗</button></div>
@@ -70,16 +70,16 @@
 <label><input id="camera" type="checkbox"> Attiva inquadratura automatica</label>
 <label for="cameraTarget">Soggetto da seguire</label><select id="cameraTarget"></select>
 <div class="row"><button id="cameraSetup" disabled>Seleziona / segui volto</button></div>
-<div class="row"><button id="facePick" type="button">① Posiziona sul volto</button><button id="faceAnalyze" class="primary" type="button" disabled>② Analizza tutta la clip</button></div><small id="faceInfo" aria-live="polite">Seleziona il volto sul fotogramma, poi analizza la clip offline.</small><label for="zoom">Zoom iniziale <output id="zoomVal">125%</output></label><input id="zoom" type="range" min="100" max="200" value="125">
+<div class="row"><button id="facePick" type="button">① Tocca il volto</button><button id="faceAnalyze" class="primary" type="button" disabled>② Analizza tutta la clip</button></div><label><input id="faceAI" type="checkbox" checked> Usa rilevamento AI se disponibile</label><small id="faceInfo" aria-live="polite">Metti in pausa su un fotogramma nitido, tocca il volto e avvia l’analisi locale. Con Internet usa anche il rilevatore AI; offline può seguire il punto visivo.</small><label for="zoom">Zoom iniziale <output id="zoomVal">125%</output></label><input id="zoom" type="range" min="100" max="200" value="125">
 <label for="lock">Rigidità Face Lock <output id="lockVal">90%</output></label><input id="lock" type="range" min="0" max="100" step="5" value="90"><label><input id="adaptiveZoom" type="checkbox" checked> Zoom adattivo per mantenere il volto al centro</label><label for="offset">Inquadratura sotto il volto <output id="offsetVal">0%</output></label><input id="offset" type="range" min="0" max="30" value="0">
-<small>Ai bordi la camera si ferma per non creare zone nere. Un ingrandimento del 125–130% è un buon punto di partenza.</small>
+<div class="row"><button id="faceCorrect" type="button" disabled>Correggi qui</button><button id="faceNextGap" type="button" disabled>Prossimo punto incerto</button><button id="faceResetCorrections" type="button" disabled>Azzera correzioni</button></div><small>Lo zoom adattivo sale fino a 2,8× senza bordi neri. Se il volto è troppo vicino al bordo, non può restare perfettamente al centro.</small>
 </section>
 <section id="pane-export" class="tool-section" role="tabpanel" aria-labelledby="tab-export" hidden>
 <h2>Esportazione</h2><p class="muted">Imposta la qualità del video finale.</p>
 <label for="quality">Risoluzione massima (lato lungo)</label><select id="quality"><option value="960">960 px · leggera</option><option value="1280" selected>1280 px · consigliata</option><option value="1920">1920 px · Full HD (PC)</option></select>
 <label for="fps">Fotogrammi al secondo</label><select id="fps"><option value="20">20 fps · leggero</option><option value="24" selected>24 fps · consigliato</option><option value="30">30 fps</option></select><label for="format">Formato</label><select id="format"></select>
 <div class="row"><button id="export" class="primary" disabled>Esporta video</button></div>
-<small>Esportazione in tempo reale con audio. Per video pesanti usa 960 px / 20 fps. Il progetto viene salvato automaticamente sul dispositivo.</small>
+<small>Esportazione in tempo reale con audio. Per i social preferisci MP4 H.264/AAC, se disponibile. Per video pesanti usa 960 px / 20 fps. Il progetto viene salvato automaticamente sul dispositivo.</small>
 </section>
 </div>
 </aside>
@@ -96,7 +96,7 @@ const padded=document.createElement('canvas'), pc=padded.getContext('2d');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const fields=[['x','Posizione X',0,1,.005],['y','Posizione Y',0,1,.005],['rx','Larghezza',.025,.85,.005],['ry','Altezza',.025,.85,.005],['f','Morbidezza',0,.95,.01]];
 let spots=[], selected=null, uid=0, url=null, downloadUrl=null, diskDownload=null, loaded=false, exporting=false, recorder=null, canceled=false, audio=null, audioSource=null, monitor=null, drag=null, dirty=true, lastFrame=0, lastMediaTime=-1, fileIdentity=null, exportFps=24;
-let analyzing=false, analysisCanceled=false, cameraId=null, blurMode='off', currentTab='blur', trackingForCamera=false;
+let analyzing=false, analysisCanceled=false, cameraId=null, blurMode='off', currentTab='blur', trackingForCamera=false, facePicking=false, faceSeed=null, correctionPicking=false;
 const previewLimit=matchMedia('(pointer:coarse)').matches?720:960;
 const draftKey='deborah-studio-draft-v2';
 function saveDraft(){if(!loaded||!fileIdentity||exporting||analyzing)return;try{localStorage.setItem(draftKey,JSON.stringify({file:fileIdentity,spots,selected,uid,blur:$('blur').value,quality:$('quality').value,fps:$('fps').value,format:$('format').value,camera:$('camera').checked,cameraId,zoom:$('zoom').value,lock:$('lock').value,adaptiveZoom:$('adaptiveZoom').checked,offset:$('offset').value,protectFace:$('protectFace').checked,blurMode}))}catch{}}
@@ -122,21 +122,19 @@ function resize(limit){
  mask.width=c.width;mask.height=c.height;lastMediaTime=-1;dirty=true;
 }
 // Offline Face Lock: face samples drive the same crop in preview and export.
+function cameraPoseAt(s,t){const p=poseAt(s,t);for(const q of s.cameraCorrections||[]){const d=Math.abs(t-q.t)/1.2;if(d>=1)continue;const w=1-d*d*(3-2*d);p.x=clamp(p.x+q.dx*w,0,1);p.y=clamp(p.y+q.dy*w,0,1)}return p}
 function framing(t){
  const spot=spots.find(q=>q.id===cameraId);
  if(!$('camera').checked||!spot||(!exporting&&$('original').checked))return {x:0,y:0,z:1};
  const base=Math.max(1,Number($('zoom').value)/100),rigidity=Number($('lock').value)/100,offset=Number($('offset').value)/100;
- const neighborhood=[[-.36,1],[-.18,2],[0,3],[.18,2],[.36,1]];
- let sx=0,sy=0;
- for(const [delta,w] of neighborhood){const p=poseAt(spot,clamp(t+delta,0,v.duration));sx+=p.x*w;sy+=p.y*w}
- const p=poseAt(spot,t),x=clamp(rigidity*p.x+(1-rigidity)*sx/9,0,1),y=clamp(rigidity*p.y+(1-rigidity)*sy/9+offset,0,1);
- let z=base;
+ function center(at){const p=cameraPoseAt(spot,at);let sx=0,sy=0;for(const [dt,w] of [[-.20,1],[-.10,2],[0,3],[.10,2],[.20,1]]){const q=cameraPoseAt(spot,clamp(at+dt,0,v.duration));sx+=q.x*w;sy+=q.y*w}return {x:clamp(rigidity*p.x+(1-rigidity)*sx/9,0,1),y:clamp(rigidity*p.y+(1-rigidity)*sy/9+offset,0,1)}}
+ const {x,y}=center(t);let z=base;
  if($('adaptiveZoom').checked){
-  for(const delta of [-.4,-.2,0,.2,.4]){
-   const q=poseAt(spot,clamp(t+delta,0,v.duration));
-   const px=clamp(q.x,.07,.93),py=clamp(q.y+offset,.07,.93);
-   z=Math.max(z,Math.min(2.8,1/(2*Math.max(.065,Math.min(px,1-px,py,1-py)-.015))));
-  }
+  const need=({x,y})=>Math.min(2.8,1/(2*Math.max(.001,Math.min(x,1-x,y,1-y))));
+  // Look ahead and behind: ramp zoom before a near-edge move, then release
+  // gradually. The current frame's exact geometric requirement is always met
+  // when it is below the 2.8x quality ceiling.
+  z=Math.max(base,need({x,y}));for(let i=-6;i<=6;i++){if(!i)continue;const dt=i/10;z=Math.max(z,need(center(clamp(t+dt,0,v.duration)))-Math.abs(dt)*.8)}
  }
  return {z,x:clamp(x-.5/z,0,1-1/z),y:clamp(y-.5/z,0,1-1/z)};
 }
@@ -166,9 +164,9 @@ function effectState(mode,intensity,t){
  const reliability=useMasks?blurReliability(t):1;
  return {reliability,strength:mode==='off'?0:intensity*reliability,useMasks};
 }
-function render(){
+function render(t=v.currentTime){
  if(!loaded||v.readyState<2)return;
- const w=c.width,h=c.height,t=v.currentTime;
+ const w=c.width,h=c.height;
  ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
  const {reliability,strength,useMasks}=effectState(blurMode,Number($('blur').value),t);
  if(!exporting){const message=reliability===0?'Protezione attiva · sfocatura sospesa in questo punto.':'';if($('protectionInfo').textContent!==message)$('protectionInfo').textContent=message}
@@ -218,22 +216,24 @@ function render(){
    ctx.drawImage(mask,frame.x*w,frame.y*h,w/frame.z,h/frame.z,0,0,w,h);
  }
 }
-function guides(){
- const host=$('guides');host.replaceChildren();const frame=framing(v.currentTime);
+function guides(t=v.currentTime){
+ const host=$('guides');host.replaceChildren();const frame=framing(t);
  if(exporting||!$('showGuides').checked||$('original').checked||(blurMode!=='selective'&&currentTab!=='smart'&&currentTab!=='camera'))return;
  for(const s of spots){
-   const p=poseAt(s,v.currentTime), el=document.createElement('div');el.className='guide'+(s.id===selected?' active':'');
+   const p=poseAt(s,t), el=document.createElement('div');el.className='guide'+(s.id===selected?' active':'');
    Object.assign(el.style,{left:(p.x-frame.x)*frame.z*100+'%',top:(p.y-frame.y)*frame.z*100+'%',width:p.rx*frame.z*200+'%',height:p.ry*frame.z*200+'%'});
    const label=document.createElement('span');label.textContent='Spot '+s.id;el.append(label);host.append(el);
  }
+ if(faceSeed&&currentTab==='camera'&&!$('camera').checked&&Math.abs(t-faceSeed.t)<.12){const el=document.createElement('div');el.className='guide active';Object.assign(el.style,{left:faceSeed.x*100+'%',top:faceSeed.y*100+'%',width:'28px',height:'28px',border:'2px solid #fff',boxShadow:'0 0 0 2px #52d8c8'});host.append(el)}
 }
 function button(label,fn,cls=''){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls;b.onclick=fn;return b}
 function syncPanel(){
  const s=active();
  $('remove').disabled=$('key').disabled=$('track').disabled=!s||!loaded;
   $('facePick').disabled=!loaded||analyzing||exporting;
-  $('faceAnalyze').disabled=!loaded||!s||analyzing||exporting;
+  $('faceAnalyze').disabled=!loaded||!s||!faceSeed||faceSeed.id!==s.id||analyzing||exporting;
  if(!spots.some(q=>q.id===cameraId))cameraId=s?.id??spots[0]?.id??null;
+ const cam=spots.find(q=>q.id===cameraId);$('faceCorrect').disabled=!cam?.tracking||!loaded||analyzing||exporting||!$('camera').checked;$('faceNextGap').disabled=!cam?.tracking?.samples?.some(k=>k.interpolated)||!loaded||analyzing||exporting;$('faceResetCorrections').disabled=!cam?.cameraCorrections?.length||analyzing||exporting;
  $('cameraTarget').replaceChildren(...spots.map(q=>new Option('Spot '+q.id,q.id)));$('cameraTarget').value=cameraId??'';
  $('deleteKey').disabled=!s||s.keys.length<2||!s.keys.some(k=>Math.abs(k.t-v.currentTime)<.04);
  $('spots').replaceChildren(...spots.map(q=>button('Spot '+q.id,()=>{selected=q.id;syncPanel();dirty=true},q.id===selected?'active':'')));
@@ -259,6 +259,15 @@ $('deleteKey').onclick=()=>{const s=active();if(s&&s.keys.length>1){s.keys=s.key
 function point(e){const r=c.getBoundingClientRect(),f=framing(v.currentTime);return {x:clamp(f.x+(e.clientX-r.left)/r.width/f.z,0,1),y:clamp(f.y+(e.clientY-r.top)/r.height/f.z,0,1)}}
 c.addEventListener('pointerdown',e=>{
  if(!loaded||exporting||analyzing||$('original').checked||(blurMode!=='selective'&&currentTab!=='smart'&&currentTab!=='camera'))return;v.pause();const p=point(e);
+ if(correctionPicking&&currentTab==='camera'){
+  const s=spots.find(q=>q.id===cameraId);if(!s)return;const t=v.currentTime,q=cameraPoseAt(s,t);(s.cameraCorrections??=[]).push({t,dx:p.x-q.x,dy:p.y-q.y});correctionPicking=false;c.style.cursor='';$('faceCorrect').textContent='Correggi qui';status('Correzione applicata intorno al fotogramma '+t.toFixed(2)+' s.');syncPanel();dirty=true;return;
+ }
+ if(facePicking&&currentTab==='camera'){
+   const s=active();if(!s)return;faceSeed={id:s.id,t:v.currentTime,x:p.x,y:p.y,rx:.12,ry:.12};facePicking=false;c.style.cursor='';
+   $('facePick').textContent='① Cambia volto';$('faceInfo').textContent='Volto selezionato. Premi Analizza tutta la clip.';status('Volto selezionato al tempo '+v.currentTime.toFixed(2)+' s.');
+   // Selection is separate from the existing trajectory; cancel leaves it intact.
+   syncPanel();dirty=true;return;
+ }
  const s=[...spots].reverse().find(s=>{const q=poseAt(s,v.currentTime);return ((p.x-q.x)/q.rx)**2+((p.y-q.y)/q.ry)**2<=1})||active();
  if(!s)return;selected=s.id;const q=poseAt(s,v.currentTime);drag={id:e.pointerId,dx:p.x-q.x,dy:p.y-q.y};c.setPointerCapture(e.pointerId);syncPanel();dirty=true;
 });
@@ -266,12 +275,15 @@ c.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId||exporting)
 for(const event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,()=>{if(drag){drag=null;syncPanel()}});
 function fmt(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
 function timeUI(){if(!loaded)return;$('seek').value=v.currentTime;$('clock').textContent=fmt(v.currentTime)+' / '+fmt(v.duration);$('playhead').style.left=clamp(v.currentTime/v.duration*100,0,100)+'%';if(!exporting&&!analyzing)syncSliders();if(exporting)$('progress').value=clamp(v.currentTime/v.duration,0,1)}
-function loop(now){try{if(loaded&&!analyzing&&v.readyState>=2&&(dirty||(!v.paused&&v.currentTime!==lastMediaTime&&now-lastFrame>=1000/(exporting?exportFps:24)-3))){render();if(!exporting)guides();timeUI();dirty=false;lastFrame=now;lastMediaTime=v.currentTime}}catch(e){if(exporting)finish(true);else v.pause();dirty=false;status('Errore di rendering: '+e.message)}requestAnimationFrame(loop)}
+const nativeFrames=typeof v.requestVideoFrameCallback==='function';
+function drawAt(t,now){try{render(t);if(!exporting)guides(t);timeUI();dirty=false;lastFrame=now;lastMediaTime=t}catch(e){if(exporting)finish(true);else v.pause();dirty=false;status('Errore di rendering: '+e.message)}}
+function loop(now){if(loaded&&!analyzing&&v.readyState>=2&&(dirty&&(v.paused||!nativeFrames)||(!nativeFrames&&!v.paused&&v.currentTime!==lastMediaTime&&now-lastFrame>=1000/(exporting?exportFps:24)-3)))drawAt(v.currentTime,now);requestAnimationFrame(loop)}
+if(nativeFrames){const onFrame=(now,meta)=>{if(loaded&&!analyzing&&v.readyState>=2)drawAt(meta.mediaTime,now);v.requestVideoFrameCallback(onFrame)};v.requestVideoFrameCallback(onFrame)}
 requestAnimationFrame(loop);
 function ready(on){for(const id of ['play','back','forward','seek','add','cameraSetup'])$(id).disabled=!on;$('export').disabled=!on||!formats.length||!c.captureStream}
 function clearDownload(){if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;if(diskDownload){diskDownload.root.removeEntry(diskDownload.name).catch(()=>{});diskDownload=null}$('download').hidden=true;$('download').removeAttribute('href')}
 $('file').onchange=()=>{
- const f=$('file').files[0];if(!f||exporting)return;saveDraft();fileIdentity=JSON.stringify([f.name,f.size,f.lastModified]);v.pause();loaded=false;ready(false);spots=[];selected=null;uid=0;cameraId=null;blurMode='off';$('blur').value=18;$('blurVal').value=18;$('camera').checked=false;$('trackInfo').textContent='Nessuna analisi.';syncPanel();$('guides').replaceChildren();ctx.fillRect(0,0,c.width,c.height);clearDownload();
+ const f=$('file').files[0];if(!f||exporting)return;saveDraft();fileIdentity=JSON.stringify([f.name,f.size,f.lastModified]);v.pause();loaded=false;ready(false);spots=[];selected=null;uid=0;cameraId=null;faceSeed=null;facePicking=false;correctionPicking=false;c.style.cursor='';$('facePick').textContent='① Tocca il volto';$('faceInfo').textContent='Metti in pausa su un fotogramma nitido, tocca il volto e avvia l’analisi locale.';$('zoom').value=125;$('lock').value=90;$('adaptiveZoom').checked=true;$('offset').value=0;cameraLabels();blurMode='off';$('blur').value=18;$('blurVal').value=18;$('camera').checked=false;$('trackInfo').textContent='Nessuna analisi.';syncPanel();$('guides').replaceChildren();ctx.fillRect(0,0,c.width,c.height);clearDownload();
  if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('fileName').textContent=f.name;$('clipName').textContent=f.name;$('empty').hidden=false;$('sourceInfo').textContent='Caricamento…';v.src=url;v.load();status('Apertura video…');
 };
 v.onloadedmetadata=()=>{if(!Number.isFinite(v.duration)||v.duration<=0||!v.videoWidth){status('Video non valido o durata non disponibile.');return}resize(previewLimit);loaded=true;$('empty').hidden=true;$('sourceInfo').textContent=v.videoWidth+' × '+v.videoHeight;$('seek').max=v.duration;$('timelineDuration').textContent=fmt(v.duration);$('ruler').replaceChildren(...Array.from({length:5},(_,i)=>{const el=document.createElement('span');el.textContent=fmt(v.duration*i/4);return el}));ready(true);const restored=restoreDraft();if(!restored)addSpot();refreshTools();status((restored?'Progetto ripristinato. ':'Video pronto. ')+(supportsFilter?'':'Sfocatura approssimata: filtro Canvas non supportato. ')+(!formats.length?'Esportazione non supportata da questo browser.':''));dirty=true};
@@ -290,14 +302,14 @@ window.addEventListener('pagehide',saveDraft);
 for(const id of ['original','showGuides'])$(id).onchange=()=>{dirty=true};
 const formats=typeof MediaRecorder==='undefined'?[]:[
  ['video/mp4;codecs=avc1.42001f,mp4a.40.2','MP4 (H.264/AAC)'],
- ['video/mp4','MP4 (codec del browser)'],
+ ['video/mp4','MP4 (codec del browser, compatibilità variabile)'],
  ['video/webm;codecs=vp8,opus','WebM VP8 (leggero)'],
  ['video/webm;codecs=vp9,opus','WebM VP9'],
  ['video/webm','WebM']
 ].filter(([type])=>MediaRecorder.isTypeSupported(type));
 for(const [type,label] of formats){const o=document.createElement('option');o.value=type;o.textContent=label;$('format').append(o)}
 $('cameraTarget').onchange=()=>{cameraId=Number($('cameraTarget').value);dirty=true;saveDraft()};
-$('camera').onchange=()=>{dirty=true;refreshTools();saveDraft()};
+$('camera').onchange=()=>{dirty=true;syncPanel()};
 $('adaptiveZoom').onchange=()=>{dirty=true;saveDraft()};
 $('protectFace').onchange=()=>{dirty=true;saveDraft()};
 for(const id of ['zoom','offset','lock'])$(id).oninput=()=>{cameraLabels();dirty=true;saveDraft()};
@@ -327,81 +339,177 @@ function updateMarkers(){
  const step=Math.max(1,Math.ceil(a.length/80));
  a.forEach((k,i)=>{if(i%step!==0&&i!==a.length-1)return;const b=button('',()=>{v.pause();v.currentTime=k.t},'marker');b.title='Keyframe '+k.t.toFixed(2)+' s';b.setAttribute('aria-label',b.title);b.style.left=clamp(k.t/v.duration*100,0,100)+'%';host.append(b)});
 }
-for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{trackingForCamera=false;selectTab(b.dataset.tab)};
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{trackingForCamera=false;facePicking=false;correctionPicking=false;c.style.cursor='';$('faceCorrect').textContent='Correggi qui';selectTab(b.dataset.tab)};
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
 for(const b of document.querySelectorAll('[data-strength]'))b.onclick=()=>{$('blur').value=b.dataset.strength;$('blur').oninput()};
 $('enableSmart').onclick=()=>{trackingForCamera=false;setMode('selective')};
 $('cameraSetup').onclick=()=>{$('facePick').click()};
 $('facePick').onclick=()=>{
  if(!loaded||analyzing||exporting)return;
- if(!active())addSpot();
- trackingForCamera=true;selectTab('camera');$('showGuides').checked=true;$('original').checked=false;
- status('Trascina lo spot sul volto e premi Analizza tutta la clip.');
- $('faceInfo').textContent='Centra lo spot sul volto e analizza la clip senza keyframe manuali.';
- dirty=true;guides();
+ if(!active())addSpot();if(!active())return;
+ v.pause();trackingForCamera=true;selectTab('camera');$('showGuides').checked=true;$('original').checked=false;$('camera').checked=false;
+ facePicking=true;correctionPicking=false;faceSeed=null;c.style.cursor='crosshair';$('facePick').textContent='① Tocca il centro del volto';
+ status('Tocca il centro del volto direttamente sull’anteprima.');$('faceInfo').textContent='Tocca il volto, non lo spot. Puoi scegliere un punto della timeline più nitido.';
+ syncPanel();dirty=true;
 };
-$('faceAnalyze').onclick=()=>{if(!loaded||!active()||analyzing||exporting)return;trackingForCamera=true;$('track').click()};
+$('faceAnalyze').onclick=()=>{if(!loaded||!active()||!faceSeed||analyzing||exporting)return;trackingForCamera=true;$('track').click()};
+$('faceCorrect').onclick=()=>{if(!loaded||!$('camera').checked||analyzing||exporting)return;v.pause();facePicking=false;correctionPicking=true;$('original').checked=false;c.style.cursor='crosshair';$('faceCorrect').textContent='Tocca il volto';status('Tocca il volto nell’anteprima: la correzione si estende gradualmente per 1,2 s prima e dopo.')};
+$('faceNextGap').onclick=()=>{const s=spots.find(q=>q.id===cameraId),a=s?.tracking?.samples||[];const k=a.find(q=>q.interpolated&&q.t>v.currentTime+.12)||a.find(q=>q.interpolated);if(k){v.pause();v.currentTime=k.t}};
+$('faceResetCorrections').onclick=()=>{const s=spots.find(q=>q.id===cameraId);if(s){s.cameraCorrections=[];dirty=true;syncPanel();status('Correzioni manuali azzerate.')}};
 $('exportShortcut').onclick=()=>{selectTab('export');$('pane-export').scrollIntoView({block:'nearest',behavior:'smooth'})};
 refreshTools();
 async function detectorForTracking(){
  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
  const {FaceDetector,FilesetResolver}=await import(base+'/vision_bundle.mjs');
  const vision=await FilesetResolver.forVisionTasks(base+'/wasm');
- return FaceDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},runningMode:'IMAGE',minDetectionConfidence:.5});
+ return FaceDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},runningMode:'IMAGE',minDetectionConfidence:.40});
 }
-function nearestFace(faces,ref,initial=false){
- const distance=f=>Math.hypot((f.x-ref.x)*v.videoWidth/v.videoHeight,f.y-ref.y);
- const score=f=>distance(f)+(initial?0:.045*Math.abs(Math.log(f.w/Math.max(.001,ref.w))));
- const ranked=faces.slice().sort((a,b)=>score(a)-score(b));
- if(!ranked.length)return null;
- const f=ranked[0];
- if(initial)return Math.abs(f.x-ref.x)<=ref.rx&&Math.abs(f.y-ref.y)<=ref.ry?f:null;
- if(distance(f)>Math.max(.045,Math.min(.13,ref.h*1.1)))return null;
- if(f.w/ref.w<.45||f.w/ref.w>2.2)return null;
- if(ranked.length>1&&score(ranked[1])-score(f)<.015)return null;
- return f;
+// Analyse the decoded source frames first, then solve the selected subject's
+// trajectory in both temporal directions. No video or face data leaves this browser.
+// Local patch-motion tracker for stage lighting, profiles and microphone occlusion.
+// This compares image texture around the point, not identity or face embeddings.
+function patchAt(im,cx,cy,rx,ry){
+ const {w,h,p}=im,a=new Float32Array(81);let n=0,sum=0,sq=0;
+ if(cx-rx<0||cy-ry<0||cx+rx>=w||cy+ry>=h)return null;
+ for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const val=p[Math.round(cy+j*ry/4)*w+Math.round(cx+i*rx/4)];a[n++]=val;sum+=val;sq+=val*val}
+ const mean=sum/n,sd=Math.sqrt(Math.max(0,sq/n-mean*mean));if(sd<4)return null;
+ for(let i=0;i<n;i++)a[i]=(a[i]-mean)/sd;return a;
+}
+function visualMatch(before,after,last,pred,dt){
+ if(!before||!after)return null;const {w,h}=after;
+ const rx=clamp(last.w*w*.40,4,22),ry=clamp(last.h*h*.40,4,22);
+ const ref=patchAt(before,last.x*w,last.y*h,rx,ry);if(!ref)return null;
+ const px=clamp(pred.x*w,rx,w-1-rx),py=clamp(pred.y*h,ry,h-1-ry),radius=clamp(Math.max(4,dt*Math.max(w,h)*.6),4,22);
+ let best=null,second=-Infinity;
+ const test=(x,y)=>{const a=patchAt(after,x,y,rx,ry);if(!a)return;let r=0;for(let i=0;i<a.length;i++)r+=a[i]*ref[i];r/=a.length;const score=r-.045*Math.hypot(x-px,y-py)/radius;if(!best||score>best.score){if(best&&Math.hypot(best.x-x,best.y-y)>3)second=Math.max(second,best.score);best={x,y,r,score}}else if(Math.hypot(best.x-x,best.y-y)>3)second=Math.max(second,score)};
+ for(let y=-radius;y<=radius;y+=2)for(let x=-radius;x<=radius;x+=2)test(Math.round(px+x),Math.round(py+y));
+ if(!best)return null;const coarse=best;for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)test(coarse.x+x,coarse.y+y);
+ if(best.r<.69||best.score-second<.012&&best.r<.91)return null;
+ return {x:best.x/w,y:best.y/h,w:last.w,h:last.h,visual:true};
+}
+function solveFacePath(records,anchorIndex,seed,aspect,allowVisual=false){
+ const d=(a,b)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y);
+ const near=records[anchorIndex].faces.slice().sort((a,b)=>d(a,seed)-d(b,seed));
+ let anchor=near[0];
+ const nearSeed=anchor&&d(anchor,seed)<=Math.max(.028,Math.min(.065,anchor.h*.40));
+ if(allowVisual){
+  // Respect the exact user pick. A false positive on the singer's torso must
+  // never override the clicked face. AI can supply size when it agrees.
+  anchor={x:seed.x,y:seed.y,w:nearSeed?anchor.w:.14,h:nearSeed?anchor.h:.085,visual:!nearSeed};
+  const im=records[anchorIndex].image;if(!nearSeed&&(!im||!patchAt(im,anchor.x*im.w,anchor.y*im.h,Math.max(4,anchor.w*im.w*.4),Math.max(4,anchor.h*im.h*.4))))throw Error('Il punto selezionato non ha dettagli sufficienti. Scegli un fotogramma più nitido.');
+ }else if(!nearSeed)throw Error('Nessun volto vicino al punto selezionato. Scegli un fotogramma più nitido.');
+ const selected=Array(records.length).fill(null);selected[anchorIndex]=anchor;
+ // A velocity prediction accounts for camera movement. Accepted detections are
+ // recorded; uncertain/missing frames are filled only after both passes finish.
+ for(const direction of [1,-1]){
+  let last=anchor,lastT=records[anchorIndex].t,lastIndex=anchorIndex,vx=0,vy=0;
+  for(let i=anchorIndex+direction;i>=0&&i<records.length;i+=direction){
+   const {t,faces}=records[i],dt=Math.abs(t-lastT),predict=Math.min(dt,.25),
+    p={x:last.x+vx*predict,y:last.y+vy*predict},gate=Math.min(.24,Math.max(.025,Math.min(.065,last.h*.45))+dt*.25);
+   const ranked=faces.map(f=>({f,cost:d(f,p)+.055*Math.abs(Math.log(f.h/last.h))})).filter(({f})=>d(f,p)<=gate&&f.h/last.h>.48&&f.h/last.h<2.0).sort((a,b)=>a.cost-b.cost);
+   let f=ranked.length&&!(ranked.length>1&&ranked[1].cost-ranked[0].cost<Math.max(.009,gate*.12))?ranked[0].f:null;
+   const motion=allowVisual&&dt<=.25?visualMatch(records[lastIndex].image,records[i].image,last,p,dt):null;
+   // Use the local motion to bridge occlusion or reject a competing face.
+   if(f&&motion&&d(f,motion)>Math.max(.025,Math.min(.055,last.h*.32)))f=null;
+   if(!f&&motion)f=motion;
+   if(!f||dt>1&&d(f,last)>.22)continue;
+   if(dt>.001&&dt<.5){vx=clamp(.65*vx+.35*(f.x-last.x)/dt,-1,1);vy=clamp(.65*vy+.35*(f.y-last.y)/dt,-1,1)}else{vx=vy=0}
+   selected[i]=f;last=f;lastT=t;lastIndex=i;
+  }
+ }
+ const valid=selected.map((f,i)=>f?i:-1).filter(i=>i>=0);
+ const measured=selected.map(f=>!!f&&!f.visual),visual=selected.filter(f=>f?.visual).length;let j=0;
+ const keys=records.map((r,i)=>{
+  while(j+1<valid.length&&valid[j+1]<=i)j++;
+  let f=selected[i];
+  if(!f){const l=valid[j],rr=valid[Math.min(j+1,valid.length-1)];
+   if(i<=valid[0])f=selected[valid[0]];else if(i>=valid.at(-1))f=selected[valid.at(-1)];else{const a=selected[l],b=selected[rr],u=clamp((r.t-records[l].t)/(records[rr].t-records[l].t),0,1);f={};for(const k of ['x','y','w','h'])f[k]=a[k]+(b[k]-a[k])*u}
+  }
+  return {t:r.t,x:clamp(f.x,0,1),y:clamp(f.y,0,1),rx:clamp(Math.max(seed.rx,f.w*.9),.025,.85),ry:clamp(Math.max(seed.ry,f.h*.9),.025,.85),f:.25};
+ });
+ return {keys,samples:records.map((r,i)=>({t:r.t,ok:measured[i],interpolated:!selected[i]})),misses:records.length-valid.length,visual};
 }
 $('track').onclick=async()=>{
  const spot=active();if(!loaded||!spot||analyzing||exporting)return;
- v.pause();saveDraft();const start=v.currentTime,seed=poseAt(spot,start);
+ const forCamera=trackingForCamera;
+ if(forCamera&&(!faceSeed||faceSeed.id!==spot.id)){status('Seleziona prima il volto nell’anteprima.');return}
+ v.pause();saveDraft();const start=v.currentTime,seed=forCamera?faceSeed:poseAt(spot,start),anchor=forCamera?seed.t:start;
  analyzing=true;analysisCanceled=false;$('editor').disabled=true;$('cancel').hidden=false;$('cancel').textContent='Annulla analisi';$('progress').hidden=false;$('progress').value=0;
- let detector=null,frames=[],samples=[],misses=0,count=0;
- const probe=document.createElement('canvas'),pctx=probe.getContext('2d',{alpha:false});
- const scale=Math.min(1,768/Math.max(v.videoWidth,v.videoHeight));
- probe.width=Math.max(2,Math.round(v.videoWidth*scale));probe.height=Math.max(2,Math.round(v.videoHeight*scale));
- const end=Math.max(0,v.duration-.04),anchor=clamp(start,0,end),step=Math.max(.2,v.duration/1800);
- const total=Math.ceil(anchor/step)+Math.ceil((end-anchor)/step)+1;
- const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
- async function detect(t){
-   if(analysisCanceled)throw Error('Analisi annullata');await seekTo(t);
-   pctx.drawImage(v,0,0,probe.width,probe.height);
-   const out=detector.detect(probe).detections;
-   count++;$('progress').value=Math.min(1,count/total);await yieldUI();
-   return out.filter(d=>d.boundingBox&&d.boundingBox.width>0&&d.boundingBox.height>0).map(d=>{const b=d.boundingBox;return {x:(b.originX+b.width/2)/probe.width,y:(b.originY+b.height/2)/probe.height,w:b.width/probe.width,h:b.height/probe.height}});
+ let detector=null,records=[],skipped=0,repairs=0,lastPresented=null,visualOnly=false;const oldRate=v.playbackRate,oldMuted=v.muted;
+ const probe=document.createElement('canvas'),pctx=probe.getContext('2d',{alpha:false,willReadFrequently:true});
+ const scale=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight));probe.width=Math.max(2,Math.round(v.videoWidth*scale));probe.height=Math.max(2,Math.round(v.videoHeight*scale));
+ const tile=document.createElement('canvas'),tc=tile.getContext('2d',{alpha:false});
+ const motionCanvas=document.createElement('canvas'),motionCtx=motionCanvas.getContext('2d',{alpha:false,willReadFrequently:true});
+ // Bound the monochrome frame cache to roughly 64 MiB for a 60fps source.
+ const motionLong=Math.max(64,Math.min(320,Math.floor(Math.sqrt(64*1024*1024/(Math.max(1,v.duration)*60*Math.min(v.videoWidth/v.videoHeight,v.videoHeight/v.videoWidth))))));
+ motionCanvas.width=Math.max(2,Math.round(v.videoWidth/Math.max(v.videoWidth,v.videoHeight)*motionLong));motionCanvas.height=Math.max(2,Math.round(v.videoHeight/Math.max(v.videoWidth,v.videoHeight)*motionLong));
+ let motionBytes=0;
+ function captureMotion(){if(!forCamera)return null;const w=motionCanvas.width,h=motionCanvas.height;if(motionBytes+w*h>80*1024*1024)return null;motionCtx.drawImage(probe,0,0,w,h);const rgba=motionCtx.getImageData(0,0,w,h).data,p=new Uint8Array(w*h);for(let i=0,j=0;i<p.length;i++,j+=4)p[i]=(rgba[j]*77+rgba[j+1]*150+rgba[j+2]*29)>>8;motionBytes+=p.byteLength;return {w,h,p}}
+ let roi={x:seed.x,y:seed.y};
+ const check=()=>{if(analysisCanceled)throw Error('Analisi annullata')};
+ function detectFrame(t){
+  check();pctx.drawImage(v,0,0,probe.width,probe.height);
+  function read(canvas,ox=0,oy=0){if(!detector)return [];return detector.detect(canvas).detections.filter(d=>d.boundingBox?.width>0&&d.boundingBox?.height>0).map(d=>{const b=d.boundingBox;const x=b.originX+b.width/2,y=b.originY+b.height/2;return {x:(ox+x)/probe.width,y:(oy+y)/probe.height,w:b.width/probe.width,h:b.height/probe.height}})}
+  let faces=read(probe);
+  const merge=f=>{if(!faces.some(q=>Math.hypot(q.x-f.x,q.y-f.y)<Math.max(.025,f.h*.35)))faces.push(f)};
+  // Run a close crop around the chosen target when full-frame inference misses it.
+  if(detector&&forCamera&&!faces.some(f=>Math.hypot((f.x-roi.x)*v.videoWidth/v.videoHeight,f.y-roi.y)<.13)){
+    const side=Math.round(Math.min(probe.width,probe.height)*.55),ox=clamp(Math.round(roi.x*probe.width-side/2),0,probe.width-side),oy=clamp(Math.round(roi.y*probe.height-side/2),0,probe.height-side);tile.width=tile.height=side;tc.drawImage(probe,ox,oy,side,side,0,0,side,side);for(const f of read(tile,ox,oy))merge(f);
+  }
+  // Small/distant faces benefit from overlapping closer views of the frame.
+  if(detector&&!faces.length){const tw=Math.round(probe.width*.60),th=Math.round(probe.height*.60);tile.width=tw;tile.height=th;for(const x of [0,probe.width-tw])for(const y of [0,probe.height-th]){tc.drawImage(probe,x,y,tw,th,0,0,tw,th);for(const f of read(tile,x,y))if(!faces.some(q=>Math.hypot(q.x-f.x,q.y-f.y)<Math.max(.025,f.h*.4)))faces.push(f)}}
+  if(forCamera&&faces.length){const nearest=faces.slice().sort((a,b)=>Math.hypot(a.x-roi.x,a.y-roi.y)-Math.hypot(b.x-roi.x,b.y-roi.y))[0];if(Math.hypot(nearest.x-roi.x,nearest.y-roi.y)<.2)roi=nearest}
+  records.push({t,faces,image:captureMotion()});return faces;
  }
- function key(f,t){return {t,x:clamp(f.x,0,1),y:clamp(f.y,0,1),rx:clamp(Math.max(seed.rx,f.w*1.0),.025,.85),ry:clamp(Math.max(seed.ry,f.h*1.0),.025,.85),f:Math.min(seed.f,.25)}}
+ const yieldUI=()=>new Promise(r=>setTimeout(r,0));
+ function progress(t){$('progress').value=Math.min(.93,t/v.duration*.93);$('faceInfo').textContent='Scansione locale · '+records.length+' fotogrammi · '+Math.round(t/v.duration*100)+'%';}
  try{
-   status('Caricamento modello AI per il rilevamento dei volti…');detector=await detectorForTracking();
-   const face=nearestFace(await detect(anchor),seed,true);if(!face)throw Error('Nessun volto riconosciuto nello spot. Scegli un fotogramma più chiaro e centra la maschera.');
-   frames.push(key(face,anchor));samples.push({t:anchor,ok:true});status('Analisi del movimento: mantieni aperta questa scheda.');
-   for(const direction of [1,-1]){
-     let prev=face,t=anchor,consecutive=0;
-     while(direction===1?t<end-.001:t>.001){
-       t=clamp(t+step*direction,0,end);
-       const f=nearestFace(await detect(t),prev);
-       samples.push({t,ok:!!f});
-       if(f){frames.push(key(f,t));prev=f;consecutive=0}
-       else{misses++;consecutive++;frames.push(key(prev,t))}
-     }
-   }
-   if(analysisCanceled)throw Error('Analisi annullata');
-   frames.sort((a,b)=>a.t-b.t);samples.sort((a,b)=>a.t-b.t);spot.keys=frames;spot.tracking={samples,step};cameraId=spot.id;if(trackingForCamera){$('camera').checked=true;selectTab('camera')}else{blurMode='selective';if(Number($('blur').value)===0){$('blur').value=18;$('blurVal').value=18}}
-   const first=frames[0].t,last=frames.at(-1).t,incomplete=first>.05||last<end-.05;
-   const note='Tracking: '+frames.length+' keyframe · '+misses+' rilevamenti mancanti'+(incomplete?' · copertura parziale '+first.toFixed(1)+'–'+last.toFixed(1)+' s':'')+'. La protezione sospende il blur nei punti incerti. Controlla tutta la clip.';
-   $('trackInfo').textContent=note;$('faceInfo').textContent=note;status(note);dirty=true;
+  status('Caricamento modello AI per il rilevamento dei volti…');
+  let loadExpired=false,loadTimer;try{if(forCamera&&!$('faceAI').checked)throw Error('Modalità locale selezionata');detector=await Promise.race([detectorForTracking().then(d=>{if(loadExpired){d.close();throw Error('Modello AI scaduto')}return d}),new Promise((_,reject)=>{loadTimer=setTimeout(()=>{loadExpired=true;reject(Error('Modello AI non disponibile'))},15000)})])}catch(e){if(!forCamera)throw e;visualOnly=true;status('Modello AI non disponibile: tracciamento del punto visivo interamente offline.')}finally{clearTimeout(loadTimer)}check();
+  // Confirm the clicked face before spending time scanning an entire clip.
+  await seekTo(anchor);detectFrame(anchor);solveFacePath(records,0,seed,v.videoWidth/v.videoHeight,forCamera);records=[];motionBytes=0;roi={x:seed.x,y:seed.y};
+  await seekTo(0);detectFrame(0);v.muted=true;
+  status((visualOnly?'Tracking visivo offline. ':'Analisi dei fotogrammi. ')+'Mantieni aperta e visibile questa scheda.');
+  if(nativeFrames){
+   // Slow decoding prevents most compositor skips and preserves actual media timestamps.
+   v.playbackRate=.5;
+   await new Promise((resolve,reject)=>{
+    let cb=null,timer=null,done=false,lastT=0,lastWall=performance.now();
+    const end=(error)=>{if(done)return;done=true;v.pause();if(cb!==null)v.cancelVideoFrameCallback(cb);clearInterval(timer);v.removeEventListener('ended',onEnd);v.removeEventListener('error',onError);error?reject(error):resolve()};
+    const onEnd=()=>end(),onError=()=>end(Error('Errore di decodifica durante l’analisi'));
+    function frame(_,meta){try{check();lastWall=performance.now();if(lastPresented!==null)skipped+=Math.max(0,meta.presentedFrames-lastPresented-1);lastPresented=meta.presentedFrames;
+      if(meta.mediaTime>lastT+.0001){const before=performance.now();detectFrame(meta.mediaTime);lastT=meta.mediaTime;const elapsed=performance.now()-before;if(elapsed>45&&v.playbackRate>.25)v.playbackRate=.25;if(records.length%8===0)progress(lastT)}
+      if(!done)cb=v.requestVideoFrameCallback(frame);
+    }catch(e){end(e)}}
+    v.addEventListener('ended',onEnd,{once:true});v.addEventListener('error',onError,{once:true});
+    timer=setInterval(()=>{if(analysisCanceled)end(Error('Analisi annullata'));else if(performance.now()-lastWall>15000)end(Error('Decodifica bloccata. Riprova con una clip più corta.'))},200);
+    cb=v.requestVideoFrameCallback(frame);v.play().catch(end);
+   });
+   check();
+   // Repair gaps using the median source-frame spacing. Report any compositor
+   // skips explicitly; variable-rate sources may not expose every native frame.
+   const gaps=records.slice(1).map((r,i)=>r.t-records[i].t).filter(t=>t>.001&&t<.12).sort((a,b)=>a-b);
+   const dt=gaps[Math.floor(gaps.length/2)]||1/30;
+   const timeline=records.slice();const targets=[];
+   for(let i=1;i<timeline.length;i++){const a=timeline[i-1].t,b=timeline[i].t,n=Math.round((b-a)/dt);if(n>1&&n<600)for(let k=1;k<n;k++)targets.push(a+(b-a)*k/n)}
+   for(const t of targets){check();await seekTo(Math.min(t+dt*.15,v.duration-.001));detectFrame(t);repairs++;if(repairs%8===0){$('faceInfo').textContent='Recupero fotogrammi saltati · '+repairs+'/'+targets.length;await yieldUI()}}
+  }else{
+   // Older browsers have no decoded-frame callback; use an explicit 30 Hz fallback.
+   for(let t=1/30;t<v.duration;t+=1/30){check();await seekTo(t);detectFrame(t);if(records.length%8===0){progress(t);await yieldUI()}}
+  }
+  check();records.sort((a,b)=>a.t-b.t);const anchorIndex=records.reduce((best,r,i)=>Math.abs(r.t-anchor)<Math.abs(records[best].t-anchor)?i:best,0);
+  const solved=solveFacePath(records,anchorIndex,seed,v.videoWidth/v.videoHeight,forCamera);
+  if(solved.keys.length<2)throw Error('Non sono stati decodificati abbastanza fotogrammi.');
+  // Extend the terminal pose through any trailing audio-only portion.
+  if(solved.keys.at(-1).t<v.duration)solved.keys.push({...solved.keys.at(-1),t:v.duration});
+  spot.keys=solved.keys;spot.cameraCorrections=[];spot.tracking={samples:solved.samples,step:1/30,version:2,visual:solved.visual,decoded:records.length-repairs,repairs,skipped};cameraId=spot.id;
+  if(forCamera){$('camera').checked=true;faceSeed=null;facePicking=false;$('facePick').textContent='① Cambia volto';selectTab('camera')}else{blurMode='selective';if(Number($('blur').value)===0){$('blur').value=18;$('blurVal').value=18}}
+  const note=`${records.length} ${nativeFrames?'fotogrammi analizzati':'campioni a 30 Hz'}${visualOnly?' · modalità solo visiva offline':''} · ${solved.visual} tramite movimento locale · ${solved.misses} interpolati (${Math.round(100*solved.misses/records.length)}%) · ${repairs} recuperi${skipped?' · '+skipped+' frame saltati dal browser':''}. ${solved.misses?'Controlla i tratti interpolati.':'Verifica l’anteprima prima di esportare.'}`;
+  $('trackInfo').textContent=note;$('faceInfo').textContent=note;status(note);dirty=true;
  }catch(e){$('faceInfo').textContent='Analisi non completata: '+e.message;status('Tracking non completato: '+e.message)}
- finally{try{detector?.close()}catch{}probe.width=probe.height=1;analyzing=false;$('editor').disabled=false;$('cancel').hidden=true;$('cancel').textContent='Annulla esportazione';$('progress').hidden=true;try{await seekTo(start)}catch{}syncPanel();dirty=true;saveDraft()}
+ finally{v.pause();v.playbackRate=oldRate;v.muted=oldMuted;try{detector?.close()}catch{}records=[];probe.width=probe.height=tile.width=tile.height=motionCanvas.width=motionCanvas.height=1;analyzing=false;$('editor').disabled=false;$('cancel').hidden=true;$('cancel').textContent='Annulla esportazione';$('progress').hidden=true;try{await seekTo(start)}catch{}syncPanel();dirty=true;saveDraft()}
 };
+
 function seekTo(t){return new Promise((resolve,reject)=>{
  if(Math.abs(v.currentTime-t)<.005&&!v.seeking&&v.readyState>=2){resolve();return}
  const timer=setTimeout(()=>{v.removeEventListener('seeked',done);reject(new Error('Timeout di posizionamento video'))},8000);
